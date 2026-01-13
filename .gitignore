@@ -205,3 +205,24 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Project-specific: Data files (keep directory structure but ignore data files)
+data/raw/*
+data/processed/*
+data/interim/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/interim/.gitkeep
+!data/**/README.md
+
+# Project-specific: Results (keep directory structure but ignore large result files)
+results/figures/*
+results/tables/*
+results/models/*
+!results/figures/.gitkeep
+!results/tables/.gitkeep
+!results/models/.gitkeep
+!results/**/README.md
+# Allow small result files like CSVs and small PNGs if needed - uncomment below
+# !results/**/*.csv
+# !results/**/*.txt
