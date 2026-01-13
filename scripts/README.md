@@ -14,6 +14,7 @@ Use scripts for:
 - Use argparse or click for command-line arguments
 - Import reusable code from `src/` directory
 - Save outputs to appropriate `data/` or `results/` directories
+- When inside `scripts`, run `export PYTHONPATH="${PYTHONPATH}:../"` 
 
 ## Example
 ```bash

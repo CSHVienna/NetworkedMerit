@@ -207,7 +207,7 @@ marimo/_lsp/
 __marimo__/
 
 # Project-specific: Data files (keep directory structure but ignore data files)
-data/raw/*
+data/raw/qualtrics_uploaded_files
 data/processed/*
 data/interim/*
 !data/raw/.gitkeep
