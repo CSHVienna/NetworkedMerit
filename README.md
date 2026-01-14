@@ -7,7 +7,7 @@ This project follows a modular structure to keep code, data, and results organiz
 
 ```
 PerceptionNetworkFairness/
-├── code/                  # All source code
+├── code/                 # All source code
 │   ├── libs/             # Source code (library modules)
 │   │   ├── qualtrics/    # Qualtrics API client
 │   │   ├── utils/        # Utility modules
@@ -17,15 +17,15 @@ PerceptionNetworkFairness/
 │   │   └── README.md     # Documentation for notebooks
 │   └── scripts/          # Standalone scripts for automation
 │       └── README.md     # Documentation for scripts
-├── data/                 # Data files (not tracked in git)
-│   ├── raw/             # Raw, immutable data
-│   │   ├── openalex/    # OpenAlex institution data
-│   │   └── rankings/    # Ranking data
-│   ├── survey/          # Survey-related data
+├── data/                              # Data files 
+│   ├── raw/                           # Raw, immutable data (public)
+│   │   ├── openalex/                  # OpenAlex data
+│   │   └── rankings/                  # Univeristy ranking data
+│   ├── survey/                        # Survey-related data (non-public)
 │   │   ├── qualtrics_uploaded_files/  # Files uploaded by respondents
 │   │   └── respondents_metadata/      # Respondent metadata
-│   ├── temp/            # Temporary data files
-│   └── README.md        # Documentation for data organization
+│   ├── temp/                          # Temporary data files
+│   └── README.md                      # Documentation for data organization
 ├── results/             # Analysis outputs (selectively tracked in git)
 │   ├── figures/         # Generated plots and visualizations
 │   ├── tables/          # Generated tables and statistics
