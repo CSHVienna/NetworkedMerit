@@ -16,9 +16,17 @@ Use scripts for:
 - Save outputs to appropriate `data/` or `results/` directories
 - When inside `scripts`, run `export PYTHONPATH="${PYTHONPATH}:../"` 
 
-## Example
+## Examples
+
+### Downloading Qualtrics uploaded files
 ```bash
-python scripts/download_data.py --output data/raw/
-python scripts/preprocess_data.py --input data/raw/ --output data/processed/
-python scripts/run_analysis.py --config config.yaml
+python batch_qualtrics_downloader.py
+```
+
+### Generating academic networks using OpenAlex data
+```bash
+python batch_openalex_data_extraction.py --config_fn ../../config.conf \
+--respondents_fn ../../data/survey/respondents_metadata/respondent_orcid_scholar_data.csv \
+--cache_dir ../../data/cache/openalex-search-by-name \
+--output_dir ../../data/survey/respondents_metadata/openalex_anonymized_networks/
 ```
