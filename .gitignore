@@ -207,8 +207,10 @@ marimo/_lsp/
 __marimo__/
 
 # Project-specific: Data files (keep directory structure but ignore data files)
+data/cache/*
 data/survey/*
 data/temp/*
+!data/cache/.gitkeep
 !data/raw/.gitkeep
 !data/survey/.gitkeep
 !data/temp/.gitkeep
@@ -226,6 +228,9 @@ results/models/*
 # Allow small result files like CSVs and small PNGs if needed - uncomment below
 # !results/**/*.csv
 # !results/**/*.txt
+# Project-spectific: log files
+code/scripts/logs/*
+!code/scripts/logs/.gitkeep
 !code/notebooks/dev/.gitkeep
 
 # Project-spectific: sensitive info

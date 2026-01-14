@@ -1,3 +1,9 @@
+from libs.utils.runlog import tee_stdout_stderr_to_file
+tee_stdout_stderr_to_file()
+
+######################################################
+# DEPENDENCIES
+######################################################
 import configparser
 from pathlib import Path
 
@@ -5,6 +11,9 @@ from libs.qualtrics.client import QualtricsConfig
 from libs.qualtrics.client import Qualtrics
 from libs.utils import ios
 
+######################################################
+# FUNCTIONS
+######################################################
 def main(survey_name: str, api_token: str, output_folder: str, data_center: str, file_upload_tag: str = "fileUpload"):
     """
     Main function to download Qualtrics survey files.
@@ -71,6 +80,9 @@ def main(survey_name: str, api_token: str, output_folder: str, data_center: str,
 
     print(f"Saved {n} uploaded files to {output_folder.resolve()}")
 
+######################################################
+# MAIN
+######################################################
 if __name__ == "__main__":
     
     config = configparser.ConfigParser()
