@@ -42,7 +42,15 @@ PerceptionNetworkFairness/
 
 ## Getting Started
 
+**Requirements:**
+- Python 3.14 or higher
+
 Each directory contains a README.md file with specific guidelines and best practices. Please review them before contributing.
+
+**Installation:**
+```bash
+pip install -r requirements.txt
+```
 
 ### Configuration
 
