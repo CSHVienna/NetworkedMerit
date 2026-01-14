@@ -1,28 +1,31 @@
 # Data (data/)
 
-This directory contains all data files for the project, organized by processing stage.
+This directory contains all data files for the project, organized by source and type.
 
 ## Structure
 
 ### raw/
-**Raw, immutable data files**
-- Original data as downloaded or received
-- Never modify files in this directory
+**Raw, immutable public data files**
+- Original data as they are downloaded or retrieved
+- Files in this directory are never modified
 - Should be treated as read-only
+- `openalex/`: OpenAlex institution data (CSV files)
+- `rankings/`: Institutional ranking data
 
-### processed/
-**Cleaned and processed data ready for analysis**
-- Cleaned datasets
-- Merged and transformed data
-- Final datasets used in analyses
+### survey/
+**Survey and questionnaire data (non-public)**
+- `qualtrics_uploaded_files/`: Response files uploaded from Qualtrics surveys
+  - Each subdirectory corresponds to a response ID (e.g., R_10wvZ3nLgVK3h5m)
+- `respondents_metadata/`: Metadata and information about survey respondents
 
-### interim/
-**Intermediate data transformations**
-- Temporary data files during processing
-- Intermediate steps between raw and processed
+### temp/
+**Temporary data and working files**
+- Intermediate processing files
+- Temporary outputs during analysis
+- Files in this directory may be removed without warning
 
 ## Important Notes
 - **Data files are typically not committed to git** (see .gitignore)
 - Large data files should be stored externally (e.g., cloud storage, data repositories)
-- Include a `data/raw/README.md` with instructions on how to obtain the data
-- Document data sources, licenses, and preprocessing steps
+- See `data/raw/README.md` for instructions on how to obtain raw data
+- Document data sources, licenses, and preprocessing steps in appropriate subdirectories

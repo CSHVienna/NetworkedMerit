@@ -207,12 +207,11 @@ marimo/_lsp/
 __marimo__/
 
 # Project-specific: Data files (keep directory structure but ignore data files)
-data/raw/qualtrics_uploaded_files
-data/processed/*
-data/interim/*
+data/survey/*
+data/temp/*
 !data/raw/.gitkeep
-!data/processed/.gitkeep
-!data/interim/.gitkeep
+!data/survey/.gitkeep
+!data/temp/.gitkeep
 !data/**/README.md
 
 # Project-specific: Results (keep directory structure but ignore large result files)
@@ -226,3 +225,7 @@ results/models/*
 # Allow small result files like CSVs and small PNGs if needed - uncomment below
 # !results/**/*.csv
 # !results/**/*.txt
+
+
+# Project-spectific: sensitive info
+config.conf
