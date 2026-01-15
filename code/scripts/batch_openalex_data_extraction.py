@@ -104,10 +104,12 @@ def lookup_openalex_id(row, email_addresses_team, cache_dir) -> dict:
         oa = OpenAlex(orcid=orcid, 
                 emails_admin=email_addresses_team,
                 cache_dir=cache_dir)
+        search_type = 'orcid'
     elif fullname:
         oa = OpenAlex(fullname=fullname, 
                     emails_admin=email_addresses_team,
                     cache_dir=cache_dir)
+        search_type = 'name'
     else:
         return {'search_type':None, 'nresults':None,'openalex_url':None, 'openalex_id':None, 'status':'no_input'}
     
@@ -129,7 +131,7 @@ def lookup_openalex_id(row, email_addresses_team, cache_dir) -> dict:
         oaid_url = None
             
     oaid = oaid_url.replace(OpenAlex.OA_URL_PREFIX, '') if oaid_url else None
-    return {'search_type':'name', 'nresults':nresults,'openalex_url':oaid_url, 'openalex_id':oaid, 'status':'ok'}
+    return {'search_type':search_type, 'nresults':nresults,'openalex_url':oaid_url, 'openalex_id':oaid, 'status':'ok'}
 
 
 def enrich_df_parallel(df: pd.DataFrame, email_addresses_team, cache_dir, max_workers: int = 20) -> pd.DataFrame:

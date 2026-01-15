@@ -210,6 +210,7 @@ __marimo__/
 data/cache/*
 data/survey/*
 data/temp/*
+data/backups
 !data/cache/.gitkeep
 !data/raw/.gitkeep
 !data/survey/.gitkeep
