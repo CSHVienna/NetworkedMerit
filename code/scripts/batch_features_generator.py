@@ -55,7 +55,8 @@ def process(respondents_fn, data_dir, qualtrics_api_token, qualtrics_data_center
     # 3. Read respondents file and enrich with OpenAlex IDs
     results_all = create_features(files, files_uploaded, additional_features_dict)
     df_metadata = pd.DataFrame(results_all).set_index('response_id')
-
+    df_metadata.drop(columns=['ego_affiliations'], inplace=True)
+    
     # 4. Merge features to respondents file
     df_respondents = pd.read_csv(respondents_fn, sep=';')
     df_respondents.set_index('response_id', inplace=True)
@@ -134,7 +135,7 @@ def process_authors(df):
         tmp = df.query("relationship.str.contains('ego')", engine='python')
         if tmp.shape[0] > 0:
             tmp = tmp.iloc[0]
-            ego_affiliations = [int(x) for x in set(tmp.affiliations.split(', '))] if isinstance(tmp.affiliations, str) else []
+            ego_affiliations = set([int(x) for x in set(tmp.affiliations.split(', '))]) if isinstance(tmp.affiliations, str) else set([])
 
             obj_ego = {'ego_id': tmp.id,
                        'ego_number_publications': tmp.works_count,
@@ -162,11 +163,16 @@ def process_authors(df):
             gender_diversity_index = metrics.compute_shannon_index(tmp.inferred_gender.tolist())
             ethnicity_fractions = tmp.inferred_ethnicity_fullname.value_counts(normalize=True)
             ethnicity_diversity_index = metrics.compute_shannon_index(tmp.inferred_ethnicity_fullname.tolist())
+            race_fractions = tmp.inferred_race.value_counts(normalize=True)
+            race_diversity_index = metrics.compute_shannon_index(tmp.inferred_race.tolist())
             country_fractions = tmp.last_known_affiliation_country.value_counts(normalize=True)
             country_diversity = metrics.compute_shannon_index(tmp.last_known_affiliation_country.tolist())
             
-            ego_affiliations = obj_ego.get('affiliations', set())
-            same_affiliation_as_ego_fraction = pd.Series([None if len(ego_affiliations) == 0 else len(set(str(row.affiliations).split(', ')).intersection(ego_affiliations)) / len(ego_affiliations)  for id, row in tmp.iterrows()])
+            ego_affiliations = obj_ego.get('ego_affiliations', set())
+            
+            coauthors_mean_number_affiliations = tmp.affiliations.apply(lambda x: len(set(str(x).split(', '))) if pd.notna(x) else 0).mean()
+            
+            same_affiliation_as_ego_fraction = tmp.affiliations.apply(lambda x: len(set([int(x) for x in set(str(x).split(', '))]).intersection(ego_affiliations)) / len(ego_affiliations) if pd.notna(x) and len(ego_affiliations) > 0 else None)
             
             obj_alter = {'coauthors_number': tmp.shape[0],
                          'coauthors_mean_number_publications': tmp.works_count.mean(),
@@ -175,7 +181,7 @@ def process_authors(df):
                          'coauthors_mean_mean_citedness_2yr': tmp.mean_citedness_2yr.mean(),
                          'coauthors_mean_i10_index': tmp.i10_index.mean(),
                          
-                         'coauthors_mean_number_affiliations': tmp.affiliations.apply(lambda x: len(x) if isinstance(x, list) else 0).mean(),
+                         'coauthors_mean_number_affiliations': coauthors_mean_number_affiliations,
                          'coauthors_same_affiliation_as_ego_fraction': (same_affiliation_as_ego_fraction > 0).sum() / same_affiliation_as_ego_fraction.shape[0],
                          'coauthors_same_affiliations_as_ego_fraction_min': same_affiliation_as_ego_fraction.min(),
                          'coauthors_same_affiliations_as_ego_fraction_max': same_affiliation_as_ego_fraction.max(),
@@ -189,6 +195,10 @@ def process_authors(df):
                          'coauthors_ethnicity_majority': tmp.inferred_ethnicity_fullname.mode()[0],
                          'coathors_ethnicity_fraction_eng': ethnicity_fractions.get('eng', 0.0),
                          'coauthors_ethnicity_diversity': ethnicity_diversity_index,
+
+                         'coauthors_race_majority': tmp.inferred_race.mode()[0],
+                         'coathors_race_fraction_white': race_fractions.get('white', 0.0),
+                         'coauthors_race_diversity': race_diversity_index,
                          
                          'coauthors_country_majority': tmp.last_known_affiliation_country.mode()[0],
                          'coauthors_country_fraction_us': country_fractions.get('US', 0.0),
@@ -205,9 +215,8 @@ def process_institutions(df):
 
 def process_publications(df):
     
-    coauthors = df.authors.apply(lambda x: len(x) if isinstance(x, list) else 0)
+    coauthors = df.authors.apply(lambda x: len(str(x).split(', ')))
     author_position_fractions = df.author_position.value_counts(normalize=True)
-    citations = df.received_citations.apply(lambda x: len(x) if isinstance(x, list) else 0)
 
     obj = {'publication_date_oldest': df.publication_date.min(),
            'publication_date_newest': df.publication_date.max(),
@@ -220,9 +229,9 @@ def process_publications(df):
            'publication_author_position_fraction_first': author_position_fractions.get('first', 0),
            'publication_author_position_fraction_middle': author_position_fractions.get('middle', 0),
            'publication_author_position_fraction_last': author_position_fractions.get('last', 0),
-           'publication_citations_min': citations.min(),
-           'publication_citations_max': citations.max(),
-           'publication_citations_mean': citations.mean(),
+           'publication_citations_min': df.received_citations.min(),
+           'publication_citations_max': df.received_citations.max(),
+           'publication_citations_mean': df.received_citations.mean(),
            'publication_countries_distinct_count_min': df.countries_distinct_count.min(),
            'publication_countries_distinct_count_max': df.countries_distinct_count.max(),
            'publication_countries_distinct_count_mean': df.countries_distinct_count.mean(),
