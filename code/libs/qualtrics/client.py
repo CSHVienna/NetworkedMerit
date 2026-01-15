@@ -278,15 +278,6 @@ class Qualtrics:
     # -------------------------
     # Uploaded file handling
     # -------------------------
-    # def extract_uploaded_file_ids(self, response_obj: Dict[str, Any]) -> List[str]:
-    #     """
-    #     Defensive heuristic: searches the full response JSON for tokens like 'F_...'.
-
-    #     If you want exactness, replace this with logic that reads the specific
-    #     question field(s) corresponding to your File Upload items.
-    #     """
-    #     txt = json.dumps(response_obj, ensure_ascii=False)
-    #     return sorted(set(self._FILE_ID_PATTERN.findall(txt)))
 
     def extract_uploaded_file_ids(
         self,
@@ -408,6 +399,69 @@ class Qualtrics:
         name = name.strip().replace("\\", "_").replace("/", "_")
         name = re.sub(r"[\x00-\x1f]+", "_", name)
         return name[:200]
+
+    def get_answers_from_questions(self, responses: List[Dict[str, Any]], questions: List[str], kind: str = 'values', question_mapping: Dict[str, str] = None) -> Dict[str, Any]:
+
+        if kind not in ('labels', 'values'):
+            raise ValueError("kind must be 'labels' or 'values'.")
+        
+        results = {}
+        for response in responses:
+            answers = response.get(kind, {})
+            response_id = response.get('responseId', None)
+            results[response_id] = {}
+            for question in questions:
+                key = question_mapping.get(question, question) if question_mapping else question
+                results[response_id][key] = answers.get(question, None)
+            
+        return results
+    
+    # def get_columns(
+    #     self,
+    #     survey_id: str,
+    #     responses: Iterable[Dict[str, Any]],
+    #     response_id_keys: Tuple[str, ...] = ("responseId", "ResponseID", "responseID"),
+    #     reponses_to_skip: Optional[Set[str]] = None,
+    #     columns: list = [],
+    # ) -> int:
+        
+    #     for response_obj in responses:
+    #         response_id = None
+    #         for k in response_id_keys:
+    #             if k in response_obj and response_obj.get(k):
+    #                 response_id = str(response_obj.get(k))
+    #                 break
+    #         if not response_id:
+    #             continue
+
+    #         if reponses_to_skip and response_id in reponses_to_skip:
+    #             # print(f"Skipping already downloaded responseId: {response_id}")
+    #             continue
+
+    #         if not columns or not len(columns) == 0:
+    #             raise ValueError("columns is empty.")
+
+    #         # 1) Collect candidate values for this question from likely locations
+    #         candidates: List[Any] = []
+
+    #         # Most common: response_obj["values"] is a dict of question keys to values
+    #         values = response_obj.get("values")
+    #         if isinstance(values, dict):
+    #             # exact keys
+    #             for col in columns:
+    #                 if col in values:
+    #                     candidates.append(values[col])
+                
+    #         # Fallback: sometimes the keys are flat on the response object
+    #         for col in columns:
+    #             if col in response_obj:
+    #                 candidates.append(response_obj[col])
+    #         for k, v in response_obj.items():
+    #             for col in columns:
+    #                 if (k == col):
+    #                     candidates.append(v)
+                    
+    
 
     def save_uploaded_files_by_response_id(
         self,

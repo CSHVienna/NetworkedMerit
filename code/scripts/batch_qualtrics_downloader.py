@@ -4,11 +4,13 @@ tee_stdout_stderr_to_file()
 ######################################################
 # DEPENDENCIES
 ######################################################
+import argparse
 import configparser
 from pathlib import Path
 
 from libs.qualtrics.client import QualtricsConfig
 from libs.qualtrics.client import Qualtrics
+from libs.qualtrics import helper
 from libs.utils import ios
 
 ######################################################
@@ -28,25 +30,31 @@ def main(survey_name: str, api_token: str, output_folder: str, data_center: str,
     output_folder = Path(output_folder)
     ios.ensure_dir(output_folder)
 
+    # Get survey responses
+
     qconfig = QualtricsConfig(api_token=api_token, datacenter=data_center, base_url=None)
     q = Qualtrics(config=qconfig)
+    responses, survey_id = helper.get_responses(q, survey_name)
 
-    r = q._request("GET", f"{q.config.api_base}/whoami")
-    print("Test API request response:", r.json().get("meta", {}).get('httpStatus', None))
+    # qconfig = QualtricsConfig(api_token=api_token, datacenter=data_center, base_url=None)
+    # q = Qualtrics(config=qconfig)
 
-    survey_id = q.find_survey_id_by_name(survey_name)
-    print(f"Found survey ID: {survey_id} for survey name: {survey_name}")
+    # r = q._request("GET", f"{q.config.api_base}/whoami")
+    # print("Test API request response:", r.json().get("meta", {}).get('httpStatus', None))
 
-    responses = q.export_responses_json(
-        survey_id,
-        payload_overrides={
-            # add export options here if you use them
-            # "useLabels": True,
-        },
-    )
+    # survey_id = q.find_survey_id_by_name(survey_name)
+    # print(f"Found survey ID: {survey_id} for survey name: {survey_name}")
 
-    responses = list(responses)
-    print(f"Found {len(responses)} responses in survey {survey_name} ({survey_id})")
+    # responses = q.export_responses_json(
+    #     survey_id,
+    #     payload_overrides={
+    #         # add export options here if you use them
+    #         # "useLabels": True,
+    #     },
+    # )
+
+    # responses = list(responses)
+    # print(f"Found {len(responses)} responses in survey {survey_name} ({survey_id})")
 
 
     # Get a lis of already downloaded files to avoid re-downloading
@@ -85,8 +93,12 @@ def main(survey_name: str, api_token: str, output_folder: str, data_center: str,
 ######################################################
 if __name__ == "__main__":
     
+    parser = argparse.ArgumentParser(description="Download Qualtrics survey uploaded files in batch.")
+    parser.add_argument("--config_fn", type=str, help="Path to config file", default='../../config.conf')
+    args = parser.parse_args()
+
     config = configparser.ConfigParser()
-    config.read('../config.conf')
+    config.read(args.config_fn)
     survey_name = config['qualtrics']['survey_name']
     file_upload_tag = config['qualtrics']['file_upload_tag']
 

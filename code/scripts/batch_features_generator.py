@@ -9,24 +9,28 @@ import time
 import glob
 import pandas as pd
 import argparse
+import configparser
 
 from tqdm.auto import tqdm
 tqdm.pandas()
 
 from libs.utils import metrics
 from libs.utils.ios import read_zip_with_processors
+from libs.qualtrics.client import QualtricsConfig
+from libs.qualtrics.client import Qualtrics
+from libs.qualtrics import helper
 
 ######################################################
 # FUNCTIONS
 ######################################################
 
-def process(respondents_fn, data_dir):
+def process(respondents_fn, data_dir, qualtrics_api_token, qualtrics_data_center, survey_name):
 
     # 1. Load files
     files_uploaded = glob.glob(os.path.join(data_dir, 'qualtrics_uploaded_files', '*', 'anonymized_network.zip'))
     files_uploaded = {fn.split('/')[-2]:fn for fn in files_uploaded}
 
-    files_generated = glob.glob(os.path.join(data_dir, 'openalex_metadata',  'R_*.zip'))
+    files_generated = glob.glob(os.path.join(data_dir, 'respondents_metadata', 'openalex_anonymized_networks',  'R_*.zip'))
     files_generated = {fn.split('/')[-1].replace('.zip',''):fn for fn in files_generated}
 
     files = files_uploaded.copy()
@@ -34,20 +38,34 @@ def process(respondents_fn, data_dir):
 
     print(f"Total respondents with files: {len(files)} (uploaded: {len(files_uploaded)}, generated: {len(files_generated)})")
 
-    # 2. Read respondents file and enrich with OpenAlex IDs
-    results_all = create_features(files, files_uploaded)
+    # 2. Add additional features provided by the respondent (eg. gender, ethinicty, country)
+    qconfig = QualtricsConfig(api_token=qualtrics_api_token, datacenter=qualtrics_data_center, base_url=None)
+    q = Qualtrics(config=qconfig)
+    responses, survey_id = helper.get_responses(q, survey_name)
+
+    q_gender = 'QID1214053700'
+    q_ethnicity = 'QID1214053706'
+    q_country_born = 'QID1214053702'
+    q_country_residence = 'QID1214053703'
+    q_year_born = 'QID1214053701'
+    questions = [q_gender, q_ethnicity, q_country_born, q_country_residence, q_year_born]
+    question_mapping = {q_gender: 'provided_gender', q_ethnicity: 'provided_ethnicity', q_country_born: 'provided_country_born', q_country_residence: 'provided_country_residence', q_year_born: 'provided_year_born'}
+    additional_features_dict = q.get_answers_from_questions(responses=responses, questions=questions, kind='labels', question_mapping=question_mapping)
+
+    # 3. Read respondents file and enrich with OpenAlex IDs
+    results_all = create_features(files, files_uploaded, additional_features_dict)
     df_metadata = pd.DataFrame(results_all).set_index('response_id')
 
-    # 3. Merge features to respondents file
+    # 4. Merge features to respondents file
     df_respondents = pd.read_csv(respondents_fn, sep=';')
     df_respondents.set_index('response_id', inplace=True)
     df_metadata_final = df_respondents.join(df_metadata, how='outer')
 
-    # 4. Save final metadata file
+    # 5. Save final metadata file
     fn = respondents_fn.replace('.csv', '_and_network.csv')
     df_metadata_final.to_csv(fn, sep=';')
 
-    # 5. Summary
+    # 6. Summary
     print("=== Summary ===")
     print(f"Total respondents: {df_respondents.shape[0]}")
     tmp = df_metadata_final.query("@pd.notna(coauthors_number) and uploaded_by_user == True")
@@ -57,7 +75,7 @@ def process(respondents_fn, data_dir):
     
 
 
-def create_features(files, files_uploaded={}):
+def create_features(files, files_uploaded={}, additional_features_dict=None):
     # Create processor mapping
     processors = {
         'authors': process_authors,
@@ -75,6 +93,7 @@ def create_features(files, files_uploaded={}):
         authors_metadata = results['authors']
         publications_metadata = results['publications']
         
+        # info about the affiliations of ego
         institutions_df = results['institutions']
         institutions_df_ego = institutions_df.set_index('id').loc[list(authors_metadata.get('ego_affiliations', []))]
         institutions_metadata = {'affiliation_number_citations_min': institutions_df_ego.cited_by_count.min(),
@@ -91,7 +110,17 @@ def create_features(files, files_uploaded={}):
 
                                 'affiliation_type_diversity': metrics.compute_shannon_index(institutions_df_ego.type.tolist()),
                                 }
-        obj_data = {'response_id':response_id, 'uploaded_by_user':fn in files_uploaded.values()} | authors_metadata | publications_metadata | institutions_metadata
+        
+        # homophily scores
+        if additional_features_dict:
+            more_metadata = additional_features_dict.get(response_id, {})
+        
+        # @TODO: compute here homophily values
+        
+
+        # Combine all metadata
+        obj_data = {'response_id':response_id, 'uploaded_by_user':fn in files_uploaded.values()} | more_metadata
+        obj_data = obj_data | authors_metadata | publications_metadata | institutions_metadata 
         results_all.append(obj_data)
     return results_all
 
@@ -216,15 +245,28 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Generating zip files with OpenAlex data.')
     parser.add_argument('--respondents_fn', type=str, help='Path to the respondents file with openalex ids (eg., ../../data/survey/respondents/ids.csv)', required=True)
     parser.add_argument('--data_dir', type=str, help='Path (root) to the zip files directory (eg., ../../data/survey/)', required=True)
-    
+    parser.add_argument("--config_fn", type=str, help="Path to config file", default='../../config.conf')
+
     args = parser.parse_args()
 
     for key, value in vars(args).items():
         print(f"{key}: {value}")
     
+    # config info
+    config = configparser.ConfigParser()
+    config.read(args.config_fn)
+    survey_name = config['qualtrics']['survey_name']
+
+    qualtrics_config = configparser.ConfigParser()
+    qualtrics_config.read(config['qualtrics']['config_path'])
+    qualtrics_api_token = qualtrics_config['qualtrics']['api_token']
+    qualtrics_data_center = qualtrics_config['qualtrics']['data_center']
+
+    # init
     start_time = time.time() 
-    process(args.respondents_fn, args.data_dir)
+    process(args.respondents_fn, args.data_dir, qualtrics_api_token, qualtrics_data_center, survey_name)
     end_time = time.time()
 
+    # end
     duration = end_time - start_time  # Calculate total time taken
     print(f"All respondents processed in {duration:.2f} seconds.")
