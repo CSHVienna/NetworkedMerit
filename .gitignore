@@ -224,13 +224,14 @@ results/models/*
 !results/tables/.gitkeep
 !results/models/.gitkeep
 !results/**/README.md
+
 # Allow small result files like CSVs and small PNGs if needed - uncomment below
 # !results/**/*.csv
 # !results/**/*.txt
-
 # Project-spectific: log files
 code/scripts/logs/*
 !code/scripts/logs/.gitkeep
+!code/notebooks/dev/.gitkeep
 
 # Project-spectific: sensitive info
 config.conf
