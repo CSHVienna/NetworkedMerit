@@ -20,6 +20,12 @@ from libs.openalex.api import OpenAlex
 from libs.openalex import db as OpenAlexDB
 
 ######################################################
+# CONSTANTS
+######################################################
+
+IDS_TO_IGNORE_TOO_LARGE = ['A5052674132', 'A5034820453', 'A5082119102']
+
+######################################################
 # FUNCTIONS
 ######################################################
 
@@ -63,6 +69,7 @@ def process(config_fn, respondents_fn, cache_dir, output_dir, njobs):
 
 
 def generate_zip_files(df_respondents_ids, db_name, memory, threads, max_publications_seq, output_dir):
+
     data = df_respondents_ids.query("~openalex_id.isna()").copy()
     print(f">>>Number of respondents with OpenAlex ID: {data.shape[0]}<<<")
 
@@ -76,6 +83,11 @@ def generate_zip_files(df_respondents_ids, db_name, memory, threads, max_publica
             continue
 
         try:
+            if row.openalex_id in IDS_TO_IGNORE_TOO_LARGE:
+                print(f"Skipping {row['response_id']} with OpenAlex ID {row.openalex_id} (too large)")
+                skipped += 1
+                continue
+            
             oaid_hash = OpenAlexDB.get_hash(row.openalex_id)
             
             OpenAlexDB.create_zip_file(oaid=row.openalex_id, oaid_hash=oaid_hash,

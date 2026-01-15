@@ -19,7 +19,7 @@ logging.basicConfig(
 )
 
 NUM_BUCKETS = 100
-DEFAULT_MAX_PUBLICATIONS_SEQ = 100
+DEFAULT_MAX_PUBLICATIONS_SEQ = 90
 OUTPUT_DIR = 'downloads'
 
 WORKS_SCHEMA = pa.schema(
@@ -519,7 +519,7 @@ def create_zip_file(oaid, oaid_hash, db_name, memory, threads, output_dir=OUTPUT
         work_df = get_works(con, work_id_list, num_buckets)
         logger.info(f"{len(work_df)} items")
 
-        mode = "seq" if len(work_id_list) <= max_publications_seq else "join"
+        mode = "seq" if len(work_df) <= max_publications_seq else "join"
         logger.info(f"extraction mode: {mode}")
         
         logger.info("extracting cited works")
