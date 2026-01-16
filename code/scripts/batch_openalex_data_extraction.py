@@ -54,11 +54,12 @@ def process(config_fn, respondents_fn, cache_dir, output_dir, njobs):
                                                 email_addresses_team=email_addresses_team, 
                                                 cache_dir=cache_dir, max_workers=njobs)
 
+        # 4. save metadata
         print(f"After OpenAlex lookup: {df_respondents_ids.shape[0]} respondents with {df_respondents_ids.shape[1]} features")
         df_respondents_ids.to_csv(fn_metadata, sep=';', index=False)
         print(f"Metadata file saved to {fn_metadata}")
 
-    # 3. generate zip files
+    # 5. generate zip files
     generate_zip_files(df_respondents_ids, db_name, memory, threads, max_publications_seq, output_dir)
 
 

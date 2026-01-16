@@ -1,3 +1,4 @@
+from polars import col
 from libs.utils.runlog import tee_stdout_stderr_to_file
 tee_stdout_stderr_to_file()
 
@@ -38,7 +39,7 @@ def process(respondents_fn, data_dir, qualtrics_api_token, qualtrics_data_center
 
     print(f"Total respondents with files: {len(files)} (uploaded: {len(files_uploaded)}, generated: {len(files_generated)})")
 
-    # 2. Add additional features provided by the respondent (eg. gender, ethinicty, country)
+    # 2. Add additional features provided by the respondent (eg. gender, ethinicty, country) - for both people who uploaded their files and those we generated
     qconfig = QualtricsConfig(api_token=qualtrics_api_token, datacenter=qualtrics_data_center, base_url=None)
     q = Qualtrics(config=qconfig)
     responses, survey_id = helper.get_responses(q, survey_name)
@@ -53,25 +54,27 @@ def process(respondents_fn, data_dir, qualtrics_api_token, qualtrics_data_center
     additional_features_dict = q.get_answers_from_questions(responses=responses, questions=questions, kind='labels', question_mapping=question_mapping)
 
     # 3. Read respondents file and enrich with OpenAlex IDs
-    results_all = create_features(files, files_uploaded, additional_features_dict)
+    results_all = create_features(files, files_uploaded, additional_features_dict=additional_features_dict)
     df_metadata = pd.DataFrame(results_all).set_index('response_id')
     df_metadata.drop(columns=['ego_affiliations'], inplace=True)
     
     # 4. Merge features to respondents file
+    # respondents includes only those with name or urls,
+    # metadata include them as well as those who uploaded their files
     df_respondents = pd.read_csv(respondents_fn, sep=';')
     df_respondents.set_index('response_id', inplace=True)
-    df_metadata_final = df_respondents.join(df_metadata, how='outer')
+    df_metadata_final = df_respondents.join(df_metadata, how='outer') 
 
     # 5. Save final metadata file
     fn = respondents_fn.replace('.csv', '_and_network.csv')
-    df_metadata_final.to_csv(fn, sep=';')
+    df_metadata_final.drop(columns=['ego_id']).to_csv(fn, sep=';')
 
     # 6. Summary
     print("=== Summary ===")
-    print(f"Total respondents: {df_respondents.shape[0]}")
-    tmp = df_metadata_final.query("@pd.notna(coauthors_number) and uploaded_by_user == True")
+    print(f"Total respondents: {df_metadata_final.shape[0]} (respondents: {df_respondents.shape[0]}, metadata: {df_metadata.shape[0]}).")
+    tmp = df_metadata_final.query("@pd.notna(ego_id) and uploaded_by_user == True")
     print(f"Number of respondents with uploaded files: {tmp.shape[0]}")
-    tmp = df_metadata_final.query("@pd.notna(coauthors_number) and uploaded_by_user == False")
+    tmp = df_metadata_final.query("@pd.notna(ego_id) and uploaded_by_user == False")
     print(f"Number of respondents with generated files: {tmp.shape[0]}")
     
 
@@ -113,11 +116,9 @@ def create_features(files, files_uploaded={}, additional_features_dict=None):
                                 }
         
         # homophily scores
-        if additional_features_dict:
-            more_metadata = additional_features_dict.get(response_id, {})
+        more_metadata = additional_features_dict.get(response_id, {}) if additional_features_dict else {}
         
         # @TODO: compute here homophily values
-        
 
         # Combine all metadata
         obj_data = {'response_id':response_id, 'uploaded_by_user':fn in files_uploaded.values()} | more_metadata
