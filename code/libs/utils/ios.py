@@ -24,7 +24,8 @@ def ensure_dir(path: Union[str, Path]) -> Path:
 
 def read_zip_with_processors(
 	zip_path: Union[str, Path],
-	processors: Dict[str, Callable[[pd.DataFrame], Any]]
+	processors: Dict[str, Callable[[pd.DataFrame], Any]],
+	**kwargs
 ) -> Dict[str, Any]:
 	"""Read a zip file and process CSV files with respective processor functions.
 
@@ -82,7 +83,7 @@ def read_zip_with_processors(
 
 			# Read CSV directly from zip
 			with zip_file.open(csv_name) as csv_file:
-				df = pd.read_csv(csv_file)
+				df = pd.read_csv(csv_file, **kwargs)
 				results[name] = processor(df)
 
 	return results
