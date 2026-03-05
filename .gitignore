@@ -211,6 +211,8 @@ data/cache/*
 data/survey/*
 data/temp/*
 data/backups
+data/external/country_indices/*
+!data/external/country_indices/README.md
 !data/cache/.gitkeep
 !data/raw/.gitkeep
 !data/survey/.gitkeep
