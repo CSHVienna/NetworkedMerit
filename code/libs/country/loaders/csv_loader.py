@@ -97,6 +97,7 @@ class CSVLoader(BaseLoader):
     def _wide_to_rows(self, df: pd.DataFrame, cfg: dict[str, Any]) -> LoaderResult:
         cols = cfg["columns"]
         country_col = cols.get("country")
+        year_col = cols.get("year")
         value_columns = cfg.get("value_columns", [])
         code_prefix = (cfg.get("index_code_prefix") or "").strip()
         default_year = cfg.get("year")
@@ -119,10 +120,19 @@ class CSVLoader(BaseLoader):
         existing = [(col_key, name, code) for col_key, name, code in metrics if col_key in df.columns]
         if not existing:
             return []
+        use_year_col = year_col and year_col in df.columns
 
         rows = []
         for _, r in df.iterrows():
             country = _norm_country(r[country_col])
+            year = default_year
+            if use_year_col:
+                y = r[year_col]
+                if pd.notna(y):
+                    try:
+                        year = int(float(y))
+                    except (TypeError, ValueError):
+                        pass
             for col_key, index_name, code_suffix in existing:
                 val = r[col_key]
                 if pd.isna(val):
@@ -138,7 +148,7 @@ class CSVLoader(BaseLoader):
                     "index_name": index_name,
                     "index_code": index_code,
                     "index_value": val,
-                    "year": default_year,
+                    "year": year,
                 })
         return rows
 

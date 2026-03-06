@@ -15,15 +15,18 @@ into a unified DataFrame with standardized country fields:
 """
 
 from .api import CountryIndices
-from .cluster import CountryClusterer, cluster_countries
+from .cluster import CountryClusterer, cluster_countries,cluster_countries_from_matrix
 from .normalize import resolve, ResolvedCountry
 from .schema import STANDARD_COLUMNS
+from .config import get_similarity_matrices
 
 __all__ = [
     "CountryIndices",
     "CountryClusterer",
     "cluster_countries",
+    'cluster_countries_from_matrix',
     "STANDARD_COLUMNS",
     "resolve",
     "ResolvedCountry",
+    "get_similarity_matrices",
 ]

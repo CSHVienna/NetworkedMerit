@@ -14,19 +14,25 @@ from __future__ import annotations
 from typing import NamedTuple
 
 # Common shortenings and variants → canonical name (used before pycountry lookup)
+# Includes variants from similarity/distance matrices (e.g. "Rep. of Congo", "Dem. Rep. of Congo").
 COUNTRY_ALIASES: dict[str, str] = {
     "dominican rep": "Dominican Republic",
+    "dominican rep.": "Dominican Republic",
     "dominican republic": "Dominican Republic",
     "dem. rep. congo": "Democratic Republic of the Congo",
+    "dem. rep. of congo": "Democratic Republic of the Congo",
+    "de. rep. congo": "Democratic Republic of the Congo",
     "democratic republic of congo": "Democratic Republic of the Congo",
     "democratic republic of the congo": "Democratic Republic of the Congo",
     "drc": "Democratic Republic of the Congo",
     "rep. congo": "Republic of the Congo",
+    "rep. of congo": "Republic of the Congo",
     "republic of congo": "Republic of the Congo",
     "republic of the congo": "Republic of the Congo",
     "united states": "United States",
     "united states of america": "United States",
     "usa": "United States",
+    "u.s.a.": "United States",
     "united kingdom": "United Kingdom",
     "uk": "United Kingdom",
     "great britain": "United Kingdom",
@@ -34,6 +40,7 @@ COUNTRY_ALIASES: dict[str, str] = {
     "russian federation": "Russian Federation",
     "iran": "Iran (Islamic Republic of)",
     "iran (islamic republic of)": "Iran (Islamic Republic of)",
+    "korea south": "Korea, Republic of",
     "south korea": "Korea, Republic of",
     "republic of korea": "Korea, Republic of",
     "north korea": "Korea, Democratic People's Republic of",
@@ -94,7 +101,6 @@ COUNTRY_ALIASES: dict[str, str] = {
     "equat. guinea": "Equatorial Guinea",
     "equatorial guinea": "Equatorial Guinea",
     "rep congo": "Republic of the Congo",
-    "korea south": "Korea, Republic of",
     "dem rep congo": "Democratic Republic of the Congo",
 }
 

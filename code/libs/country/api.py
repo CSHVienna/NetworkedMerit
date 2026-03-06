@@ -14,7 +14,7 @@ import pandas as pd
 
 import re
 
-from .config import get_base_path, get_sources
+from .config import get_base_path, get_country_indices
 from .loaders import CSVLoader, XLSXLoader
 from .loaders.base import BaseLoader, LoaderResult
 from .normalize import resolve
@@ -86,7 +86,7 @@ class CountryIndices:
         else:
             full_df = self._build_full_df(
                 base_path=base_path or self._base_path,
-                sources=sources or get_sources(),
+                sources=sources or get_country_indices(),
             )
             if path is not None and not full_df.empty:
                 self._write_cache(full_df, path)

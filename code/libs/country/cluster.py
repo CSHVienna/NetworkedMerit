@@ -14,9 +14,10 @@ from typing import Literal
 
 import numpy as np
 import pandas as pd
-from sklearn.cluster import KMeans
+from sklearn.cluster import AgglomerativeClustering, KMeans
 from sklearn.preprocessing import StandardScaler
 
+from .normalize import resolve
 from .schema import STANDARD_COLUMNS
 
 
@@ -40,6 +41,129 @@ def _filter_metric(
     if countries_only and "is_country" in out.columns:
         out = out[out["is_country"] == True]
     return out
+
+
+def _standardize_country_labels(labels: list[str]) -> pd.DataFrame:
+    """
+    Standardize a list of country labels to match the project-wide schema.
+
+    Returns a DataFrame with:
+    [country_original, country_name, country_code, country_id, is_country]
+    """
+    rows: list[dict[str, object]] = []
+    for raw in labels:
+        raw_str = str(raw).strip()
+        if not raw_str:
+            continue
+        resolved = resolve(raw_str)
+        rows.append(
+            {
+                "country_original": raw_str,
+                "country_name": resolved.country_name,
+                "country_code": resolved.country_code,
+                "country_id": resolved.country_id,
+                "is_country": resolved.country_code is not None,
+            }
+        )
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return pd.DataFrame(
+            columns=["country_original", "country_name", "country_code", "country_id", "is_country"]
+        )
+    # Ensure stable ordering and uniqueness by country_id
+    df = df.drop_duplicates(subset=["country_id"]).reset_index(drop=True)
+    return df
+
+
+def _load_country_matrix(
+    data: str | Path | pd.DataFrame,
+    config: dict | None = None,
+) -> tuple[pd.DataFrame, np.ndarray]:
+    """
+    Load a country×country matrix from CSV/XLSX/DataFrame.
+
+    - Expects first row and first column to be country labels (or use config to set header row).
+    - Ensures the matrix is square and index/columns refer to the same set of countries.
+    - config: optional dict with parser options, e.g. xlsx_header_row (0-based row for header),
+      xlsx_metric_column, csv_sep. Used when data is a path.
+
+    Returns (country_info_df, matrix_ndarray) where country_info_df has standardized
+    country fields and rows are aligned with the matrix order.
+    """
+    cfg = config or {}
+    if isinstance(data, pd.DataFrame):
+        df = data.copy()
+    else:
+        path = Path(data)
+        suffix = path.suffix.lower()
+        if suffix == ".csv":
+            sep = cfg.get("csv_sep", ",")
+            df = pd.read_csv(path, index_col=0, sep=sep)
+        elif suffix in (".xls", ".xlsx"):
+            header_row = cfg.get("xlsx_header_row", 0)
+            df = pd.read_excel(path, header=header_row, index_col=0, engine="openpyxl")
+        else:
+            raise ValueError(f"Unsupported matrix file type: {suffix!r} (expected .csv or .xlsx).")    
+
+
+    if df.shape[0] == 0 or df.shape[1] == 0:
+        raise ValueError("Matrix is empty.")
+
+    # Normalize headers: strip and ensure strings
+    df.index = df.index.astype(str).str.strip()
+    df.columns = df.columns.astype(str).str.strip()
+
+    if df.shape[0] != df.shape[1]:
+        raise ValueError(f"Matrix must be square, got shape {df.shape}.")
+
+    index_labels = list(df.index)
+    col_labels = list(df.columns)
+
+    # Standardize to country_id so that variants ("Rep. Congo" vs "Rep. of Congo") match
+    index_resolved = [resolve(r) for r in index_labels]
+    col_resolved = [resolve(c) for c in col_labels]
+    index_ids = [r.country_id for r in index_resolved]
+    col_ids = [r.country_id for r in col_resolved]
+
+    if set(index_ids) != set(col_ids):
+        missing_in_cols = set(index_ids) - set(col_ids)
+        missing_in_rows = set(col_ids) - set(index_ids)
+        raise ValueError(
+            "Matrix index and columns must refer to the same set of countries (after standardizing names). "
+            f"Only in rows: {sorted(missing_in_cols)[:5]}{'...' if len(missing_in_cols) > 5 else ''}. "
+            f"Only in columns: {sorted(missing_in_rows)[:5]}{'...' if len(missing_in_rows) > 5 else ''}."
+        )
+
+    unique_ids = sorted(set(index_ids))
+    n = len(unique_ids)
+    id_to_idx = {cid: i for i, cid in enumerate(unique_ids)}
+
+    # Build matrix by country_id; average if duplicate raw labels map to same country
+    matrix = np.zeros((n, n))
+    count = np.zeros((n, n))
+    for ri, id_i in enumerate(index_ids):
+        for cj, id_j in enumerate(col_ids):
+            ii, jj = id_to_idx[id_i], id_to_idx[id_j]
+            val = df.iloc[ri, cj]
+            if np.isfinite(val):
+                matrix[ii, jj] += val
+                count[ii, jj] += 1
+    matrix = np.where(count > 0, matrix / np.maximum(count, 1), 0.0)
+
+    # One row per country_id: take first resolved row for each id (for name/code)
+    seen: set[str] = set()
+    info_rows = []
+    for res, cid in zip(index_resolved, index_ids):
+        if cid not in seen:
+            seen.add(cid)
+            info_rows.append({
+                "country_id": cid,
+                "country_name": res.country_name,
+                "country_code": res.country_code,
+            })
+    info = pd.DataFrame(info_rows).sort_values("country_id").reset_index(drop=True)
+
+    return info, matrix
 
 
 class CountryClusterer:
@@ -292,6 +416,129 @@ class CountryClusterer:
             df["value"] = X.ravel()
             out[float(y)] = df
         return out
+
+
+class CountryMatrixClusterer:
+    """
+    Cluster countries from a precomputed country×country distance or similarity matrix.
+
+    This is separate from CountryClusterer (which clusters on scalar indices from
+    country_indices.parquet) so that we do not interfere with existing workflows.
+    """
+
+    def __init__(
+        self,
+        matrix: np.ndarray,
+        info: pd.DataFrame,
+        *,
+        matrix_kind: Literal["distance", "similarity"] = "distance",
+        linkage: Literal["average", "complete", "single", "ward"] = "average",
+    ):
+        """
+        Parameters
+        ----------
+        matrix : square numpy array with pairwise distances or similarities.
+        info : DataFrame with at least [country_id, country_name, country_code];
+            rows must correspond to matrix order.
+        matrix_kind : 'distance' or 'similarity'. Similarity will be converted to a
+            distance matrix internally (1 - normalized_similarity).
+        linkage : linkage criterion for AgglomerativeClustering.
+        """
+        if matrix.shape[0] != matrix.shape[1]:
+            raise ValueError(f"Matrix must be square, got {matrix.shape}.")
+        self._raw_matrix = np.asarray(matrix, dtype=float)
+        self.info = info.reset_index(drop=True).copy()
+        self.matrix_kind = matrix_kind
+        self.linkage = linkage
+
+        if matrix_kind == "distance":
+            self._distance_matrix = self._raw_matrix
+        elif matrix_kind == "similarity":
+            # Convert similarity to distance: scale to [0, 1] if needed and use 1 - sim.
+            sim = self._raw_matrix
+            sim_min = np.nanmin(sim)
+            sim_max = np.nanmax(sim)
+            if sim_max <= sim_min:
+                # Degenerate case; fall back to 1 - sim as-is
+                norm = sim
+            else:
+                norm = (sim - sim_min) / (sim_max - sim_min)
+            self._distance_matrix = 1.0 - norm
+        else:
+            raise ValueError("matrix_kind must be 'distance' or 'similarity'.")
+
+        self._labels_: np.ndarray | None = None
+        self._model_: AgglomerativeClustering | None = None
+
+    def fit(self, n_clusters: int = 5) -> "CountryMatrixClusterer":
+        """
+        Run agglomerative clustering on the precomputed distance matrix.
+
+        Returns self to allow chaining.
+        """
+        model = AgglomerativeClustering(
+            n_clusters=n_clusters,
+            metric="precomputed",
+            linkage=self.linkage,
+        )
+        labels = model.fit_predict(self._distance_matrix)
+        self._model_ = model
+        self._labels_ = labels
+        return self
+
+    def get_labels(self) -> pd.DataFrame:
+        """
+        Return a DataFrame with country_id and cluster label.
+
+        Columns: [country_id, country_name, country_code, cluster]
+        """
+        if self._labels_ is None:
+            raise RuntimeError("CountryMatrixClusterer.fit() must be called before get_labels().")
+        out = self.info.copy()
+        out["cluster"] = self._labels_
+        cols = [c for c in ["country_id", "country_name", "country_code", "cluster"] if c in out.columns]
+        return out[cols]
+
+
+def cluster_countries_from_matrix(
+    data: str | Path | pd.DataFrame,
+    n_clusters: int = 5,
+    *,
+    matrix_kind: Literal["distance", "similarity"] = "distance",
+    linkage: Literal["average", "complete", "single", "ward"] = "average",
+    config: dict | None = None,
+) -> pd.DataFrame:
+    """
+    Convenience function: load a country×country matrix and return cluster labels.
+
+    Parameters
+    ----------
+    data : path to CSV/XLSX file (with first row and first column as country names)
+        or a pandas DataFrame with matching index/columns.
+    n_clusters : number of clusters.
+    matrix_kind : 'distance' (default) or 'similarity'.
+    linkage : linkage criterion for AgglomerativeClustering.
+    config : optional loader config (e.g. xlsx_header_row, csv_sep). If data is a path
+        and config is None, a matching entry from get_similarity_matrices() is used when
+        the path ends with the configured path.
+
+    Returns
+    -------
+    DataFrame with [country_id, country_name, country_code, cluster].
+    """
+    if config is None and not isinstance(data, pd.DataFrame):
+        from .config import get_base_path, get_similarity_matrices
+        path = Path(data)
+        base = get_base_path()
+        for entry in get_similarity_matrices():
+            entry_path = base / entry["path"]
+            if path.resolve() == entry_path.resolve() or str(path).endswith(entry["path"].replace("\\", "/")):
+                config = entry
+                break
+    info, matrix = _load_country_matrix(data, config=config)
+    cm = CountryMatrixClusterer(matrix, info, matrix_kind=matrix_kind, linkage=linkage)
+    cm.fit(n_clusters=n_clusters)
+    return cm.get_labels()
 
 
 def cluster_countries(
