@@ -219,6 +219,7 @@ data/external/country_indices/*
 !data/temp/.gitkeep
 !data/**/README.md
 
+
 # Project-specific: Results (keep directory structure but ignore large result files)
 results/figures/*
 results/tables/*
