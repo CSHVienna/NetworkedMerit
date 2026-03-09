@@ -203,12 +203,112 @@ COUNTRY_INDICES = [
         "year": 2024,
     },
 
+    # ----- GLOBE Phase 2 (2004): Leadership scales — row 1 = headers, col B = Country Name, C–AC = indices -----
+    {
+        "name": "leadership",
+        "path": "GLOBE/GLOBE-Phase-2-Aggregated-Leadership-Data.xls",
+        "parser": "xlsx",
+        "format": "wide",
+        "columns": {"country": "Country Name"},
+        "index_code_prefix": "globe",
+        "value_columns": [
+            {"col": "Performance Oriented", "index_name": "Performance Oriented", "code": "performance_oriented", "description": "Primary dimension: emphasis on high performance and excellence."},
+            {"col": "Autocratic", "index_name": "Autocratic", "code": "autocratic", "description": "Primary dimension (reverse scored): degree to which leaders make decisions without involving others."},
+            {"col": "Modesty", "index_name": "Modesty", "code": "modesty", "description": "Primary dimension: humble, self-effacing leadership; part of humane-oriented."},
+            {"col": "Charismatic 3: Self-sacrifice", "index_name": "Charismatic 3: Self-sacrifice", "code": "charismatic_3_self_sacrifice", "description": "Primary dimension: willingness to sacrifice for the collective; part of charismatic/value-based."},
+            {"col": "Team 1: Collaborative Team Orientation", "index_name": "Team 1: Collaborative Team Orientation", "code": "team_1_collaborative_team_orientation", "description": "Primary dimension: fosters collaboration and shared purpose; part of team-oriented."},
+            {"col": "Decisive", "index_name": "Decisive", "code": "decisive", "description": "Primary dimension: able to make decisions firmly and quickly; part of charismatic/value-based."},
+            {"col": "Diplomatic", "index_name": "Diplomatic", "code": "diplomatic", "description": "Primary dimension: tactful, skilled in handling relations; part of team-oriented."},
+            {"col": "Face-saver", "index_name": "Face-saver", "code": "face_saver", "description": "Primary dimension: ensures safety and security through face saving; part of self-protective."},
+            {"col": "Charismatic 1: Visionary", "index_name": "Charismatic 1: Visionary", "code": "charismatic_1_visionary", "description": "Primary dimension: foresight and vision; part of charismatic/value-based."},
+            {"col": "Humane-oriented", "index_name": "Humane-oriented", "code": "humane_oriented", "description": "Global dimension: supportive, considerate leadership; compassion and generosity."},
+            {"col": "Integrity", "index_name": "Integrity", "code": "integrity", "description": "Primary dimension: honest, trustworthy; part of charismatic/value-based."},
+            {"col": 'Bureaucratic, Originally Labeled "Procedural"', "index_name": "Bureaucratic, Originally Labeled Procedural", "code": "bureaucratic_procedural", "description": "Primary dimension: emphasis on rules and procedures; part of self-protective."},
+            {"col": "Administratively Competent", "index_name": "Administratively Competent", "code": "administratively_competent", "description": "Primary dimension: effective at organizing and managing; part of team-oriented."},
+            {"col": "Self-centred", "index_name": "Self-centred", "code": "self_centred", "description": "Primary dimension (reverse scored): focused on self over group; part of self-protective."},
+            {"col": "Autonomous", "index_name": "Autonomous", "code": "autonomous", "description": "Global dimension: independent, individualistic leadership attributes."},
+            {"col": "Status Conscious", "index_name": "Status Conscious", "code": "status_conscious", "description": "Primary dimension: awareness and use of status; part of self-protective."},
+            {"col": "Charismatic 2: Inspirational", "index_name": "Charismatic 2: Inspirational", "code": "charismatic_2_inspirational", "description": "Primary dimension: inspires and motivates others; part of charismatic/value-based."},
+            {"col": "Malevolent", "index_name": "Malevolent", "code": "malevolent", "description": "Primary dimension (reverse scored): vindictive, cruel; part of team-oriented."},
+            {"col": "Team 2: Team Integrator", "index_name": "Team 2: Team Integrator", "code": "team_2_team_integrator", "description": "Primary dimension: unifies team members and goals; part of team-oriented."},
+            {"col": 'Internally Competitive, Originally Labeled "Conflict Inducer"', "index_name": "Internally Competitive, Originally Labeled Conflict Inducer", "code": "internally_competitive_conflict_inducer", "description": "Primary dimension: induces conflict or competition within group; part of self-protective."},
+            {"col": "Participative", "index_name": "Participative", "code": "participative", "description": "Primary dimension: involves others in decisions; part of participative global dimension."},
+            {"col": "Charismatic/Value-based Global Leadership Dimension", "index_name": "Charismatic/Value-based Global Leadership Dimension", "code": "charismatic_value_based_global", "description": "Global CLT dimension: inspires, motivates, high performance from core values; visionary, inspirational, self-sacrifice, integrity, decisive, performance oriented."},
+            {"col": "Team-Oriented Global Leadership Dimension", "index_name": "Team-Oriented Global Leadership Dimension", "code": "team_oriented_global", "description": "Global CLT dimension: team building, common purpose; collaborative, integrator, diplomatic, malevolent (reverse), administratively competent."},
+            {"col": "Self-Protective Global Leadership Dimension", "index_name": "Self-Protective Global Leadership Dimension", "code": "self_protective_global", "description": "Global CLT dimension: safety and security through status and face saving; self-centered, status conscious, conflict inducer, face saver, procedural."},
+            {"col": "Participative Global Leadership Dimension", "index_name": "Participative Global Leadership Dimension", "code": "participative_global", "description": "Global CLT dimension: involves others in making and implementing decisions; nonparticipative and autocratic (reverse scored)."},
+            {"col": "Humane-Oriented Global Leadership Dimension", "index_name": "Humane-Oriented Global Leadership Dimension", "code": "humane_oriented_global", "description": "Global CLT dimension: supportive, considerate; modesty and humane orientation."},
+            {"col": "Autonomous Global Leadership Dimension", "index_name": "Autonomous Global Leadership Dimension", "code": "autonomous_global", "description": "Global CLT dimension: independent, individualistic leadership attributes."},
+        ],
+        "year": 2004,
+        "description": "Culturally endorsed leadership theory (CLT): 21 primary and 6 global dimensions. Leadership is the ability of an individual to influence, motivate, and enable others to contribute toward the effectiveness and success of the organizations of which they are members (House et al, 2004). We extended the concept of implicit leadership theory (Lord & Maher, 1991) to the level of national culture and hypothesized that members of different societies may have differing expectations from their leaders, influenced by their cultural values. Phase 2 aggregated societal-level data.",
+    },
+    # ----- GLOBE Phase 2 (2004): Societal culture — row 1 = headers, col B = Country Name, C–T = indices -----
+    {
+        "name": "societal_culture",
+        "path": "GLOBE/GLOBE-Phase-2-Aggregated-Societal-Culture-Data.xls",
+        "parser": "xlsx",
+        "format": "wide",
+        "columns": {"country": "Country Name"},
+        "index_code_prefix": "globe",
+        "value_columns": [
+            {"col": "Uncertainty Avoidance Societal Practices", "index_name": "Uncertainty Avoidance Societal Practices", "code": "uncertainty_avoidance_societal_practices", "description": "Extent to which a society relies on norms, rules, and procedures to alleviate unpredictability (current practices)."},
+            {"col": "Future Orientation Societal Practices", "index_name": "Future Orientation Societal Practices", "code": "future_orientation_societal_practices", "description": "Extent to which individuals engage in future-oriented behaviors: planning, investing, delaying gratification (current practices)."},
+            {"col": "Power Distance Societal Practices", "index_name": "Power Distance Societal Practices", "code": "power_distance_societal_practices", "description": "Extent to which the community accepts and endorses authority, power differences, and status privileges (current practices)."},
+            {"col": "Collectivism I Societal Practices (Institutional Collectivism)", "index_name": "Collectivism I Societal Practices (Institutional Collectivism)", "code": "collectivism_i_societal_practices", "description": "Degree to which institutional practices encourage collective distribution of resources and collective action (current practices)."},
+            {"col": "Humane Orientation Societal Practices", "index_name": "Humane Orientation Societal Practices", "code": "humane_orientation_societal_practices", "description": "Degree to which a collective encourages and rewards fairness, altruism, generosity, caring, kindness (current practices)."},
+            {"col": "Performance Orientation Societal Practices", "index_name": "Performance Orientation Societal Practices", "code": "performance_orientation_societal_practices", "description": "Degree to which a collective encourages and rewards group members for performance improvement and excellence (current practices)."},
+            {"col": "Collectivism II Societal Practices (In-group Collectivism)", "index_name": "Collectivism II Societal Practices (In-group Collectivism)", "code": "collectivism_ii_societal_practices", "description": "Degree to which individuals express pride, loyalty, cohesiveness in organizations or families (current practices)."},
+            {"col": "Gender Egalitarianism Societal Practices", "index_name": "Gender Egalitarianism Societal Practices", "code": "gender_egalitarianism_societal_practices", "description": "Degree to which a collective minimizes gender inequality (current practices)."},
+            {"col": "Assertiveness Societal Practices", "index_name": "Assertiveness Societal Practices", "code": "assertiveness_societal_practices", "description": "Degree to which individuals are assertive, confrontational, and aggressive in relationships (current practices)."},
+            {"col": "Uncertainty Avoidance Societal Values", "index_name": "Uncertainty Avoidance Societal Values", "code": "uncertainty_avoidance_societal_values", "description": "Extent to which a society should rely on norms, rules, and procedures to alleviate unpredictability (values)."},
+            {"col": "Future Orientation Societal Values", "index_name": "Future Orientation Societal Values", "code": "future_orientation_societal_values", "description": "Extent to which individuals should engage in future-oriented behaviors (values)."},
+            {"col": "Power Distance Societal Values", "index_name": "Power Distance Societal Values", "code": "power_distance_societal_values", "description": "Extent to which the community accepts and endorses authority, power differences, and status privileges (values)."},
+            {"col": "Collectivism I Societal Values (Institutional Collectivism)", "index_name": "Collectivism I Societal Values (Institutional Collectivism)", "code": "collectivism_i_societal_values", "description": "Degree to which institutional practices should encourage collective distribution of resources and collective action (values)."},
+            {"col": "Human Orientation Societal Values", "index_name": "Human Orientation Societal Values", "code": "human_orientation_societal_values", "description": "Degree to which a collective should encourage and reward fairness, altruism, generosity, caring, kindness (values)."},
+            {"col": "Performance Orientation Societal Values", "index_name": "Performance Orientation Societal Values", "code": "performance_orientation_societal_values", "description": "Degree to which a collective should encourage and reward group members for performance improvement and excellence (values)."},
+            {"col": "Collectivism II Societal Values (In-group Collectivism)", "index_name": "Collectivism II Societal Values (In-group Collectivism)", "code": "collectivism_ii_societal_values", "description": "Degree to which individuals should express pride, loyalty, cohesiveness in organizations or families (values)."},
+            {"col": "Gender Egalitarianism Societal Values", "index_name": "Gender Egalitarianism Societal Values", "code": "gender_egalitarianism_societal_values", "description": "Degree to which a collective should minimize gender inequality (values)."},
+            {"col": "Assertiveness Societal Values", "index_name": "Assertiveness Societal Values", "code": "assertiveness_societal_values", "description": "Degree to which individuals should be assertive, confrontational, and aggressive in relationships (values)."},
+        ],
+        "year": 2004,
+        "description": "Nine societal culture dimensions: societal practices (as is) and societal values (should be). Shared motives, values, beliefs, identities, and interpretations or meanings of significant events that result from common experiences of members of collectives that are transmitted across generations. Phase 2 aggregated data.",
+    },
+
 ]
+
+
+
 
 
 def get_country_indices() -> list[dict[str, Any]]:
     """Return source definitions (for use by loaders)."""
     return list(COUNTRY_INDICES)
+
+
+
+
+
+# Membership tables: one row per country, one column = cluster label.
+# Used by cluster_countries_from_membership_table(config=...).
+
+MEMBERSHIP_VECTORS: list[dict[str, Any]] = [
+    {
+        "name": "globe_societal_culture",
+        "path": "GLOBE/GLOBE-Phase-2-Aggregated-Societal-Culture-Data.xls",
+        "parser": "xlsx",
+        "columns": {"country": "Country Name"},
+        "cluster_col": "Country Cluster",
+        "description": "Cluster of countries based on the GLOBE Phase 2 societal culture study.",
+    },
+]
+
+
+def get_membership_vectors() -> list[dict[str, Any]]:
+    """
+    Return membership table configs for cluster_countries_from_membership_table.
+    """
+    return list(MEMBERSHIP_VECTORS)
 
 
 # ---------------------------------------------------------------------------
@@ -253,3 +353,14 @@ def get_similarity_matrices() -> list[dict[str, Any]]:
     clustering or analysis based on pairwise distances/similarities.
     """
     return list(SIMILARITY_MATRICES)
+
+
+
+def get_sources() -> list[str]:
+    """
+    Return list of source names.
+    """
+    sources = []
+    for cfg in COUNTRY_INDICES:
+        sources.append(cfg["index_code_prefix"])
+    return set(sources)

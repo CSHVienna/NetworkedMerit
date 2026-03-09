@@ -19,6 +19,40 @@ def _to_code_name(s: str) -> str:
     return s.strip("_")
 
 
+def _excel_engine(path: Path) -> str:
+    """Use xlrd for .xls, openpyxl for .xlsx."""
+    if path.suffix.lower() == ".xls":
+        return "xlrd"
+    return "openpyxl"
+
+
+def _normalize_col_for_match(s: str) -> str:
+    """Normalize column name for matching: strip, replace curly/smart quotes, collapse spaces."""
+    if not s or not isinstance(s, str):
+        return ""
+    s = str(s).strip()
+    # Remove BOM and zero-width characters that sometimes appear in Excel exports
+    s = s.replace("\ufeff", "").replace("\u200b", "").replace("\u200c", "").replace("\u200d", "")
+    s = s.strip()
+    # Excel often uses Unicode curly quotes; normalize to ASCII straight quotes for matching
+    s = s.replace("\u201c", '"').replace("\u201d", '"')  # " and "
+    s = s.replace("\u2018", "'").replace("\u2019", "'")  # ' and '
+    # Collapse multiple spaces to one so "Assertiveness  Societal Practices" still matches
+    s = re.sub(r"\s+", " ", s)
+    return s
+
+
+def _find_column_match(want: str, columns: pd.Index) -> str | None:
+    """Return the first column in columns that matches want (exact or after normalizing quotes), else None."""
+    want_n = _normalize_col_for_match(want)
+    if want in columns:
+        return want
+    for c in columns:
+        if _normalize_col_for_match(str(c)) == want_n:
+            return str(c)
+    return None
+
+
 class XLSXLoader(BaseLoader):
     """Load Excel files and normalize to standard rows using source config."""
 
@@ -29,10 +63,11 @@ class XLSXLoader(BaseLoader):
     def load(self, path: Path, source_config: dict[str, Any]) -> LoaderResult:
         sheet = source_config.get("xlsx_sheet", 0)
         fmt = source_config.get("format", "long")
+        engine = _excel_engine(path)
         if fmt == "xlsx_transposed":
-            df = pd.read_excel(path, sheet_name=sheet, engine="openpyxl", header=None)
+            df = pd.read_excel(path, sheet_name=sheet, engine=engine, header=None)
             return self._transposed_to_rows(df, source_config)
-        df = pd.read_excel(path, sheet_name=sheet, engine="openpyxl")
+        df = pd.read_excel(path, sheet_name=sheet, engine=engine)
         if fmt == "long":
             return self._long_to_rows(df, source_config)
         return self._wide_to_rows(df, source_config)
@@ -144,11 +179,22 @@ class XLSXLoader(BaseLoader):
         country_col = cols.get("country")
         year_col = cols.get("year")
         value_columns = cfg.get("value_columns", [])
+        value_column_range = cfg.get("value_column_range")  # [start, end] 0-based, end exclusive
         code_prefix = (cfg.get("index_code_prefix") or "").strip()
         default_year = cfg.get("year")
 
         # Normalize to list of (col_key, index_name, code_suffix); support dicts or legacy strings
         metrics: list[tuple[str, str, str]] = []
+        if value_column_range and len(value_column_range) >= 2:
+            start, end = int(value_column_range[0]), int(value_column_range[1])
+            for i in range(start, min(end, len(df.columns))):
+                col_key = df.columns[i]
+                if pd.isna(col_key) or str(col_key).strip() == "":
+                    continue
+                col_key = str(col_key).strip()
+                name = col_key
+                code = _to_code_name(col_key)
+                metrics.append((col_key, name, code))
         for vc in value_columns:
             if isinstance(vc, dict):
                 col_key = vc.get("col")
@@ -162,7 +208,12 @@ class XLSXLoader(BaseLoader):
 
         if not country_col or country_col not in df.columns:
             return []
-        existing = [(col_key, name, code) for col_key, name, code in metrics if col_key in df.columns]
+        # Match config column names to DataFrame columns (exact or after normalizing curly quotes)
+        existing: list[tuple[str, str, str]] = []
+        for col_key, name, code in metrics:
+            actual_col = _find_column_match(col_key, df.columns)
+            if actual_col is not None:
+                existing.append((actual_col, name, code))
         if not existing:
             return []
         use_year_col = year_col and year_col in df.columns

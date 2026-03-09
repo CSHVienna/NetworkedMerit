@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{{ title }}</title>
+  <style>
+    body { margin: 8px; font-family: sans-serif; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; align-items: start; }
+    #choropleth-maps { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 8px; align-items: start; }
+    .grid-item { min-width: 0; }
+    #choropleth-maps .grid-item { min-width: 0; width: 100%; box-sizing: border-box; }
+    .grid-item .plotly, .grid-item .plotly-graph-div { width: 100% !important; max-width: 100%; min-width: 0; }
+    .grid-item .svg-container { margin: 0 auto; }
+    .metric-title { font-size: 12px; font-weight: 600; cursor: pointer; padding: 2px 0; margin-bottom: 2px; color: #1967d2; }
+    .metric-title:hover { text-decoration: underline; }
+    .metric-title:focus { outline: 1px dotted #1967d2; }
+    #metric-modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.4); }
+    #metric-modal.show { display: flex; align-items: center; justify-content: center; }
+    #metric-modal .modal-content { background: #fff; padding: 20px; border-radius: 8px; max-width: 480px; box-shadow: 0 4px 20px rgba(0,0,0,0.2); }
+    #metric-modal .modal-content h3 { margin-top: 0; }
+    #metric-modal .modal-content p { margin: 8px 0; }
+    #metric-modal .modal-content a { color: #1967d2; }
+    #metric-modal .modal-buttons { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+    #metric-modal .modal-close { cursor: pointer; padding: 6px 14px; background: #1967d2; color: #fff; border: none; border-radius: 4px; }
+    #metric-modal .modal-next { cursor: pointer; padding: 6px 14px; background: #1967d2; color: #fff; border: none; border-radius: 4px; }
+    .toc { margin: 12px 0 20px 0; padding: 12px; background: #f5f5f5; border-radius: 6px; }
+    .toc ul { margin: 8px 0 0 0; padding-left: 24px; }
+    .toc a { color: #1967d2; }
+    #similarity-section { margin-top: 32px; padding-top: 20px; border-top: 1px solid #ddd; }
+    #similarity-section h2 { margin-bottom: 16px; }
+    #similarity-section h3 { margin: 20px 0 8px 0; font-size: 1.1em; }
+    #similarity-section .similarity-fig { margin-bottom: 24px; }
+    #similarity-section .similarity-fig svg { max-width: 100%; height: auto; }
+    .similarity-row { display: flex; gap: 24px; align-items: flex-start; margin-bottom: 32px; flex-wrap: wrap; }
+    .similarity-row .similarity-fig { flex: 1 1 50%; min-width: 280px; margin-bottom: 0; }
+    .similarity-row .similarity-table-wrap { flex: 1 1 30%; min-width: 200px; max-width: 100%; overflow-x: auto; overflow-wrap: break-word; }
+    .similarity-row .similarity-table-wrap p { overflow-wrap: break-word; word-break: break-word; max-width: 100%; }
+    .similarity-table { font-size: 12px; border-collapse: collapse; }
+    .similarity-table th, .similarity-table td { border: 1px solid #ccc; padding: 4px 8px; text-align: right; }
+    .similarity-table th { background: #f5f5f5; }
+    .similarity-desc { font-size: 13px; color: #444; margin-bottom: 12px; max-width: 100%; line-height: 1.4; }
+    #bar-section { margin: 24px 0 32px 0; }
+    #bar-section .bar-plot-container { width: 100%; margin: 16px 0; }
+    #correlation-section { margin: 24px 0 32px 0; }
+    #correlation-section .similarity-fig svg { max-width: 100%; height: auto; }
+    .threshold-radios-label { font-weight: 600; margin: 12px 0 6px 0; }
+    .threshold-radios { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
+    .threshold-radios .threshold-radio { cursor: pointer; font-size: 13px; }
+    .kept-display-wrap { margin-top: 12px; }
+    .kept-display { min-height: 2em; padding: 8px; background: #f9f9f9; border-radius: 6px; font-size: 12px; max-height: 300px; overflow-y: auto; }
+    .kept-list-content { display: none; }
+    .kept-list-content ul, .kept-list-content ol, .kept-display ol { margin: 4px 0 0 0; padding-left: 24px; }
+    #metrics-by-source { margin: 24px 0 32px 0; }
+    #metrics-by-source h2 { margin-bottom: 16px; }
+    .metrics-tables-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; align-items: start; margin-bottom: 24px; }
+    .metrics-source-card { background: #f9f9f9; border-radius: 8px; padding: 12px 16px; border: 1px solid #e0e0e0; }
+    .metrics-source-card h3 { margin: 0 0 6px 0; font-size: 1em; color: #333; }
+    .metrics-source-desc { font-size: 12px; color: #555; margin-bottom: 10px; line-height: 1.35; }
+    .metrics-source-table { font-size: 12px; border-collapse: collapse; width: 100%; }
+    .metrics-source-table th, .metrics-source-table td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; vertical-align: top; }
+    .metrics-source-table th { background: #eee; font-weight: 600; }
+    .metrics-source-table td:first-child { font-weight: 500; }
+    #data-section { margin: 32px 0 24px 0; padding-top: 20px; border-top: 1px solid #ddd; }
+    #data-section h2 { margin-bottom: 12px; }
+    .data-files-table { border-collapse: collapse; font-size: 14px; }
+    .data-files-table th, .data-files-table td { border: 1px solid #ccc; padding: 8px 12px; text-align: left; }
+    .data-files-table th { background: #f5f5f5; }
+    .data-files-table a { color: #1967d2; }
+    .data-files-table a.download-btn { color: #fff; }
+    .download-btn { display: inline-block; padding: 4px 12px; background: #1967d2; color: #fff; text-decoration: none; border-radius: 4px; font-size: 13px; }
+    .download-btn:hover { background: #1557b0; color: #fff; }
+  </style>
+</head>
+<body>
+  <h1>{{ title }}</h1>
+  <p class="report-meta">{{ report_meta }}</p>
+  {{ toc_html | safe }}
+  {{ metrics_section_html | safe }}
+  {{ bar_section_html | safe }}
+  {{ correlation_section_html | safe }}
+  {{ similarity_html | safe }}
+  {{ maps_html | safe }}
+  {{ data_section_html | safe }}
+  {{ modal_html | safe }}
+  {{ modal_js | safe }}
+</body>
+</html>

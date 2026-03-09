@@ -17,25 +17,25 @@ DEFAULT_README_PATH = Path(__file__).resolve().parents[3] / "data" / "external" 
 
 # Map index_code (cluster column without "cluster_") to exact README ## section title
 INDEX_CODE_TO_README_SECTION: dict[str, str] = {
-    # Jeff Jones
+    # 5 Jeff Jones
     "jj_conservative_index": "Conservative Index",
     "jj_linguistic_diversity": "Country Population Diversity",
     "jj_racial_diversity": "Country Population Diversity",
     "jj_religious_diversity": "Country Population Diversity",
     "jj_total_diversity": "Country Population Diversity",
-    # Similarity matrices
+    # 2 Similarity matrices
     "country_food_similarity_matrix": 'Country Food Similarity Index "Distance" Matrix',
     "country_similarity_matrix": 'Country Similarity Index "Distance" Matrix',
-    # OWD / EIU
+    # 3 OWD / EIU
     "eiu_democracy_index": "Democracy Index",
     "owid_rule_of_law": "Rule of law index (OWD)",
     "owid_human_development_index": "Human Development Index",
-    # Datahub
-    "datahub_press_freedom_index": "Press Freedom Index",
+    # 4 Datahub
+    "datahub_press_freedom": "Press Freedom Index",
     "datahub_tindex_facto": "Transparency Index",
     "datahub_tindex_jure": "Transparency Index",
     "datahub_tindex_total": "Transparency Index",
-    # WJP Rule of Law (all factors share same README section)
+    # 9 WJP Rule of Law (all factors share same README section)
     "wjp_rol_overall_rule_of_law": "Rule of law index (WJP)",
     "wjp_rol_constraints_on_government_powers": "Rule of law index (WJP)",
     "wjp_rol_absence_of_corruption": "Rule of law index (WJP)",
@@ -45,14 +45,14 @@ INDEX_CODE_TO_README_SECTION: dict[str, str] = {
     "wjp_rol_regulatory_enforcement": "Rule of law index (WJP)",
     "wjp_rol_civil_justice": "Rule of law index (WJP)",
     "wjp_rol_criminal_justice": "Rule of law index (WJP)",
-    # Hofstede (all dimensions share same README section)
+    # 6 Hofstede (all dimensions share same README section)
     "hofstede_pdi": "Hofstede dimension data matrix",
     "hofstede_idv": "Hofstede dimension data matrix",
     "hofstede_mas": "Hofstede dimension data matrix",
     "hofstede_uai": "Hofstede dimension data matrix",
     "hofstede_ltowvs": "Hofstede dimension data matrix",
     "hofstede_ivr": "Hofstede dimension data matrix",
-    # Numbeo (README has "Quality of Life" section for Numbeo)
+    # 9 Numbeo (README has "Quality of Life" section for Numbeo)
     "numbeo_quality_of_life_index": "Quality of Life",
     "numbeo_purchasing_power_index": "Quality of Life",
     "numbeo_safety_index": "Quality of Life",
@@ -62,6 +62,54 @@ INDEX_CODE_TO_README_SECTION: dict[str, str] = {
     "numbeo_traffic_commute_time_index": "Quality of Life",
     "numbeo_pollution_index": "Quality of Life",
     "numbeo_climate_index": "Quality of Life",
+    # 27 GLOBE Phase 2 (2004) — Leadership 
+    "globe_performance_oriented": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_autocratic": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_modesty": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_charismatic_3_self_sacrifice": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_team_1_collaborative_team_orientation": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_decisive": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_diplomatic": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_face_saver": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_charismatic_1_visionary": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_humane_oriented": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_integrity": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_bureaucratic_procedural": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_administratively_competent": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_self_centred": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_autonomous": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_status_conscious": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_charismatic_2_inspirational": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_malevolent": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_team_2_team_integrator": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_internally_competitive_conflict_inducer": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_participative": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_charismatic_value_based_global": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_team_oriented_global": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_self_protective_global": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_participative_global": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_humane_oriented_global": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_autonomous_global": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    # 18 GLOBE Phase 2 (2004) — Societal Culture
+    "globe_uncertainty_avoidance_societal_practices": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_future_orientation_societal_practices": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_power_distance_societal_practices": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_collectivism_i_societal_practices": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_humane_orientation_societal_practices": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_performance_orientation_societal_practices": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_collectivism_ii_societal_practices": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_gender_egalitarianism_societal_practices": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_assertiveness_societal_practices": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_uncertainty_avoidance_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_future_orientation_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_power_distance_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_collectivism_i_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_human_orientation_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_performance_orientation_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_collectivism_ii_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_gender_egalitarianism_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    "globe_assertiveness_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
+    
 }
 
 
@@ -112,6 +160,13 @@ def get_config_display_info(index_code: str) -> dict[str, str]:
     if _CONFIG_DISPLAY_MAP is None:
         _CONFIG_DISPLAY_MAP = _build_config_display_map()
     return _CONFIG_DISPLAY_MAP.get(index_code, {"index_name": "", "description": ""}).copy()
+
+
+def display_label(code: str, code_to_name: dict[str, str] | None = None) -> str:
+    """Return 'index_name (code)' for summary tables and report. Uses config and optional code_to_name fallback."""
+    info = get_config_display_info(code)
+    name = (info.get("index_name") or "").strip() or (code_to_name or {}).get(code) or code
+    return f"{name} ({code})"
 
 
 def _extract_url(cell: str) -> str:

@@ -16,6 +16,8 @@ from typing import NamedTuple
 # Common shortenings and variants → canonical name (used before pycountry lookup)
 # Includes variants from similarity/distance matrices (e.g. "Rep. of Congo", "Dem. Rep. of Congo").
 COUNTRY_ALIASES: dict[str, str] = {
+    "canada (english-speaking)": "Canada",
+    "canada (french-speaking)": "Canada",
     "dominican rep": "Dominican Republic",
     "dominican rep.": "Dominican Republic",
     "dominican republic": "Dominican Republic",
@@ -102,6 +104,18 @@ COUNTRY_ALIASES: dict[str, str] = {
     "equatorial guinea": "Equatorial Guinea",
     "rep congo": "Republic of the Congo",
     "dem rep congo": "Democratic Republic of the Congo",
+}
+
+
+# GLOBE split countries: raw name → merged name (merge rows and average metrics).
+# Used when loading GLOBE Phase 2 data so that e.g. "South Africa (Black Sample)" and "South Africa (White Sample)" become one "South Africa" row with averaged values.
+GLOBE_COUNTRY_MERGE: dict[str, str] = {
+    "South Africa (Black Sample)": "South Africa",
+    "South Africa (White Sample)": "South Africa",
+    "French Switzerland": "Switzerland",
+    "Switzerland": "Switzerland",
+    "Germany (WEST)": "Germany",
+    "Germany (EAST)": "Germany",
 }
 
 

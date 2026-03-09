@@ -166,6 +166,101 @@ def _load_country_matrix(
     return info, matrix
 
 
+def _excel_engine(path: Path) -> str:
+    """Use xlrd for .xls, openpyxl for .xlsx."""
+    if path.suffix.lower() == ".xls":
+        return "xlrd"
+    return "openpyxl"
+
+
+def _load_country_membership_table(
+    data: str | Path | pd.DataFrame | None,
+    *,
+    config: dict | None = None,
+    country_col: str | None = None,
+    cluster_col: str | None = None,
+    csv_sep: str | None = None,
+) -> pd.DataFrame:
+    """
+    Load per-country cluster memberships from a flat table.
+
+    Either pass a config dict (from get_membership_vectors()) or explicit
+    country_col / cluster_col / csv_sep. If config is given and data is None,
+    the file path is resolved from config["path"] under the country_indices
+    base path.
+
+    Expected table layout: one row per country; one column with country names,
+    one column with cluster labels.
+
+    Returns a DataFrame with [country_id, country_name, country_code, cluster].
+    """
+    if config is not None:
+        country_col = config["columns"]["country"]
+        cluster_col = config.get("cluster_col")
+        if cluster_col is None and config.get("value_columns"):
+            cluster_col = config["value_columns"][0]["col"]
+        if cluster_col is None:
+            raise ValueError("config must have 'cluster_col' or value_columns[0]['col'].")
+        csv_sep = config.get("csv_sep", ",")
+        if data is None:
+            from .config import get_base_path
+            base = get_base_path()
+            pattern = base / config["path"]
+            files = sorted(pattern.parent.glob(pattern.name))
+            if not files:
+                raise FileNotFoundError(f"No file matching {pattern}")
+            data = files[0]
+    else:
+        country_col = country_col or "Country Name"
+        cluster_col = cluster_col or "Country Cluster"
+        csv_sep = csv_sep if csv_sep is not None else ","
+    if data is None:
+        raise ValueError("data must be provided when config is not used.")
+
+    if isinstance(data, pd.DataFrame):
+        df = data.copy()
+    else:
+        path = Path(data)
+        suffix = path.suffix.lower()
+        if suffix == ".csv":
+            df = pd.read_csv(path, sep=csv_sep)
+        elif suffix in (".xls", ".xlsx"):
+            engine = _excel_engine(path)
+            df = pd.read_excel(path, engine=engine)
+        else:
+            raise ValueError(f"Unsupported table file type: {suffix!r} (expected .csv, .xls, or .xlsx).")
+
+    if country_col not in df.columns:
+        raise ValueError(f"Country column {country_col!r} not found in table columns: {list(df.columns)}")
+    if cluster_col not in df.columns:
+        raise ValueError(f"Cluster column {cluster_col!r} not found in table columns: {list(df.columns)}")
+
+    # Drop rows without a cluster assignment
+    work = df[[country_col, cluster_col]].copy()
+    work = work[work[cluster_col].notna()]
+    work[country_col] = work[country_col].astype(str).str.strip()
+    work[cluster_col] = work[cluster_col].astype(str).str.strip()
+    work = work[work[country_col] != ""]
+    work = work[work[cluster_col] != ""]
+    if work.empty:
+        raise ValueError("No valid (country, cluster) rows found in membership table.")
+
+    # Standardize country labels and attach clusters
+    country_labels = work[country_col].tolist()
+    info = _standardize_country_labels(country_labels)
+    if info.empty:
+        raise ValueError("No valid countries could be resolved from membership table.")
+
+    work = work.rename(columns={country_col: "country_original"})
+    work = work.drop_duplicates(subset=["country_original"])
+    merged = info.merge(work[["country_original", cluster_col]], on="country_original", how="left")
+    merged = merged.rename(columns={cluster_col: "cluster"})
+
+    # Keep only the standardized fields plus cluster
+    cols = ["country_id", "country_name", "country_code", "cluster"]
+    return merged[cols].copy()
+
+
 class CountryClusterer:
     """
     Cluster countries by a given index (metric).
@@ -539,6 +634,39 @@ def cluster_countries_from_matrix(
     cm = CountryMatrixClusterer(matrix, info, matrix_kind=matrix_kind, linkage=linkage)
     cm.fit(n_clusters=n_clusters)
     return cm.get_labels()
+
+
+def cluster_countries_from_membership_table(
+    *,
+    config: dict | None = None,
+    data: str | Path | pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """
+    Load pre-assigned cluster memberships from a country-level table.
+
+    Use a config from get_membership_vectors() so column names and path come
+    from config. Optionally pass data to override the file (path or DataFrame).
+
+    Parameters
+    ----------
+    config : membership config dict (from get_membership_vectors()). Must have
+        "path", "columns" (with "country" key), and "cluster_col" (or
+        value_columns[0]["col"]). Optional: "csv_sep", "parser".
+    data : optional path to CSV/XLS/XLSX or DataFrame. If None and config is
+        given, the file is resolved from config["path"] under the country_indices
+        base path. If config is None, data must be provided and default column
+        names are used.
+
+    Returns
+    -------
+    DataFrame with [country_id, country_name, country_code, cluster].
+
+    The number of clusters is inferred from the unique values in the cluster
+    column; there is no n_clusters parameter.
+    """
+    if config is None and data is None:
+        raise ValueError("Either config or data must be provided.")
+    return _load_country_membership_table(data, config=config)
 
 
 def cluster_countries(

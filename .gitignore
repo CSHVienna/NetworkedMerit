@@ -200,6 +200,7 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+.paper
 
 # Marimo
 marimo/_static/
@@ -221,6 +222,7 @@ data/external/country_indices/*
 
 
 # Project-specific: Results (keep directory structure but ignore large result files)
+results/backups/*
 results/figures/*
 results/tables/*
 results/models/*

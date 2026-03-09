@@ -17,7 +17,7 @@ import re
 from .config import get_base_path, get_country_indices
 from .loaders import CSVLoader, XLSXLoader
 from .loaders.base import BaseLoader, LoaderResult
-from .normalize import resolve
+from .normalize import GLOBE_COUNTRY_MERGE, resolve
 from .schema import MODE_ALL_YEARS, MODE_LATEST_ONLY, STANDARD_COLUMNS
 
 
@@ -29,6 +29,25 @@ def _to_code_name(s: str) -> str:
     s = re.sub(r"[^\w\s-]", "", s)
     s = re.sub(r"[\s\-/]+", "_", s)
     return s.strip("_")
+
+
+def _merge_globe_countries(rows: LoaderResult) -> LoaderResult:
+    """
+    Merge GLOBE split countries into one row per (country, index_code, year) by averaging index_value.
+    Uses GLOBE_COUNTRY_MERGE to map raw names (e.g. "South Africa (Black Sample)") to merged name ("South Africa").
+    """
+    if not rows:
+        return rows
+    for r in rows:
+        raw = (r.get("country") or "").strip()
+        r["country"] = GLOBE_COUNTRY_MERGE.get(raw, raw)
+    df = pd.DataFrame(rows)
+    agg = df.groupby(["country", "index_code", "year"], as_index=False).agg(
+        index_value=("index_value", "mean"),
+        index_name=("index_name", "first"),
+        country_code_original=("country_code_original", "first"),
+    )
+    return agg.to_dict("records")
 
 
 class CountryIndices:
@@ -118,6 +137,8 @@ class CountryIndices:
                     continue
                 try:
                     rows = loader.load(filepath, src)
+                    if "GLOBE" in pattern:
+                        rows = _merge_globe_countries(rows)
                     all_rows.extend(rows)
                 except Exception as e:
                     print(f"Error loading {filepath}: {e}")
