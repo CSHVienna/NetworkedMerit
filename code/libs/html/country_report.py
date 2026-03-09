@@ -17,6 +17,7 @@ from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
 from libs.country.config import get_country_indices, get_similarity_matrices
 from libs.country.readme_metadata import display_label as _display_label_fn, get_config_display_info, get_metric_metadata
 from libs.visuals.country import (
+    _qualitative_colors_n,
     correlation_heatmap_to_inline_svg,
     heatmap_to_inline_svg,
     make_choropleth,
@@ -192,6 +193,8 @@ def _source_key(entry: dict) -> str:
         return "numbeo"
     if "WJP" in path:
         return "WJP"
+    if "GLOBE" in path:
+        return "GLOBE"
     return "other"
 
 
@@ -365,6 +368,44 @@ def build_country_cluster_report_context(
         bar_df = bar_df.query("is_country == True")
     bar_df = bar_df[bar_df["index_code"].isin(index_codes_ordered)]
 
+    def _bar_colors_for_index(sub_slice: pd.DataFrame, index_code: str):
+        """Return list of colors for each bar using this index's clustering (same logic as choropleths)."""
+        cluster_col = f"cluster_{index_code}"
+        if cluster_col not in df_countries_clustered.columns:
+            return None
+        reset = df_countries_clustered.reset_index()
+        if "country_code" not in reset.columns:
+            return None
+        cluster_df = reset[["country_code", cluster_col]]
+        merged = sub_slice.merge(cluster_df, on="country_code", how="left")
+        col_vals = merged[cluster_col]
+        col_numeric = pd.to_numeric(col_vals, errors="coerce")
+        is_numeric = col_numeric.notna().all()
+        if is_numeric:
+            unique_ints = sorted(col_vals.dropna().unique().astype(int))
+            category_order = [f"Cluster {v}" for v in unique_ints]
+            cluster_cat = col_vals.apply(
+                lambda v: f"Cluster {int(v)}" if pd.notna(v) else None
+            )
+        else:
+            cluster_cat = col_vals.astype(str)
+            category_order = sorted(
+                c for c in cluster_cat.dropna().unique() if c != "nan"
+            )
+        if not category_order:
+            return None
+        n_clusters = len(category_order)
+        use_extended = not is_numeric and n_clusters > 5
+        color_sequence = _qualitative_colors_n(n_clusters, extended=use_extended)
+        cluster_to_color = dict(zip(category_order, color_sequence))
+        default_color = "#cccccc"
+        return [
+            cluster_to_color.get(c, default_color)
+            if pd.notna(c) and str(c) != "nan"
+            else default_color
+            for c in cluster_cat
+        ]
+
     bar_traces = []
     trace_index_to_metric = []
     for i, ic in enumerate(index_codes_ordered):
@@ -373,19 +414,21 @@ def build_country_cluster_report_context(
             continue
         trace_index_to_metric.append(i)
         display_name = get_config_display_info(ic)["index_name"]
-        bar_traces.append(
-            go.Bar(
-                x=sub["index_value"].tolist(),
-                y=sub["country_name"].tolist(),
-                orientation="h",
-                name=display_name,
-                customdata=np.column_stack(
-                    (sub["country_name"].astype(str), sub["index_value"].values)
-                ),
-                hovertemplate="<b>%{customdata[0]}</b><br>Value: %{customdata[1]:.3f}<extra></extra>",
-                visible=(len(bar_traces) == 0),
-            )
+        bar_colors = _bar_colors_for_index(sub, ic)
+        bar_kw: dict[str, Any] = dict(
+            x=sub["index_value"].tolist(),
+            y=sub["country_name"].tolist(),
+            orientation="h",
+            name=display_name,
+            customdata=np.column_stack(
+                (sub["country_name"].astype(str), sub["index_value"].values)
+            ),
+            hovertemplate="<b>%{customdata[0]}</b><br>Value: %{customdata[1]:.3f}<extra></extra>",
+            visible=(len(bar_traces) == 0),
         )
+        if bar_colors is not None:
+            bar_kw["marker"] = dict(color=bar_colors)
+        bar_traces.append(go.Bar(**bar_kw))
     n_bar_traces = len(bar_traces)
     bar_dropdown_buttons = []
     for tr_idx in range(n_bar_traces):
@@ -438,7 +481,8 @@ def build_country_cluster_report_context(
     if has_bar_plot:
         bar_section_html = (
             '<section id="bar-section"><h2>Index distribution across countries</h2>'
-            '<p>Select a metric from the dropdown. Hover a bar to see the full country name and value.</p>'
+            '<p>Select a metric from the dropdown. Hover a bar to see the full country name and value. '
+            'Bars are colored by that metric\'s country clustering (same clusters as in the maps below).</p>'
             f'<div class="bar-plot-container">{fig_bar.to_html(full_html=False, include_plotlyjs="cdn")}</div></section>'
         )
     else:
