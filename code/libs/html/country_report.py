@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
 
-from libs.country.config import SOURCE_GROUPS, get_country_indices, get_similarity_matrices, get_source_key
+from libs.country.config import SOURCE_GROUPS, get_country_indices, get_membership_vectors, get_similarity_matrices, get_source_key
 from libs.country.readme_metadata import display_label as _display_label_fn, get_config_display_info, get_metric_metadata
 from libs.visuals.country import (
     _qualitative_colors_n,
@@ -37,6 +37,7 @@ TOC_HTML = """
     <li><a href="#correlation-section">Indices correlation (r)</a></li>
     <li><a href="#similarity-ari">Clusters similarity (ARI)</a></li>
     <li><a href="#similarity-nmi">Clusters similarity (NMI)</a></li>
+    <li><a href="#additional-clusters">Additional clusters</a></li>
     <li><a href="#data-section">Data</a></li>
   </ul>
 </nav>
@@ -340,6 +341,66 @@ def _build_bar_metric_select(
     return "\n".join(parts)
 
 
+def _build_additional_clusters_section(
+    df_cc: pd.DataFrame,
+    membership_configs: list[dict],
+    similarity_configs: list[dict],
+) -> str:
+    """Build the 'Additional clusters' section: maps for membership vectors and similarity matrices."""
+    import plotly.io as pio
+
+    additional_codes: dict[str, dict] = {}
+    for cfg in membership_configs:
+        col = f'cluster_{cfg["name"]}'
+        if col in df_cc.columns:
+            additional_codes[col] = {
+                "label": cfg.get("name", col),
+                "description": cfg.get("description", ""),
+                "kind": "membership",
+            }
+    for cfg in similarity_configs:
+        col = f'cluster_{cfg["code"]}'
+        if col in df_cc.columns:
+            additional_codes[col] = {
+                "label": cfg.get("name", cfg.get("code", col)),
+                "description": cfg.get("description", ""),
+                "kind": "similarity",
+            }
+
+    if not additional_codes:
+        return (
+            '<section id="additional-clusters"><h2>Additional clusters</h2>'
+            "<p>No additional cluster columns found.</p></section>"
+        )
+
+    parts = [
+        '<section id="additional-clusters"><h2>Additional clusters</h2>',
+        '<p class="similarity-desc">'
+        "These clusters are <strong>not</strong> derived from the per-country index values above. "
+        "They come from external classifications (e.g.&nbsp;World Bank income groups, GLOBE societal culture clusters) "
+        "or from pairwise country similarity/distance matrices (e.g.&nbsp;Jeff M.&nbsp;Jones food-similarity and overall-similarity indices) "
+        "that are clustered via agglomerative clustering."
+        "</p>",
+        '<div class="additional-clusters-grid">',
+    ]
+
+    for col, info in additional_codes.items():
+        fig, _ = make_choropleth(df_cc, col, height=360)
+        fig_html = pio.to_html(fig, full_html=False, include_plotlyjs="cdn", config={"responsive": True})
+        label_esc = html_module.escape(info["label"])
+        desc_esc = html_module.escape(info["description"])
+        parts.append(
+            f'<div class="additional-cluster-card">'
+            f'<h3>{label_esc}</h3>'
+            f'<p class="similarity-desc">{desc_esc}</p>'
+            f'<div class="additional-cluster-map">{fig_html}</div>'
+            f"</div>"
+        )
+
+    parts.append("</div></section>")
+    return "\n".join(parts)
+
+
 def build_country_cluster_report_context(
     df_countries_clustered: pd.DataFrame,
     df_latest: pd.DataFrame,
@@ -525,6 +586,24 @@ def build_country_cluster_report_context(
         unified_codes = []
         unified_names = []
 
+    # Build metadata JSON for each index (description, source, author, etc.)
+    metadata_json = "{}"
+    if unified_codes:
+        import json as json_module
+        _metadata: dict[str, dict[str, str]] = {}
+        for ic in unified_codes:
+            display_name = get_config_display_info(ic)["index_name"]
+            meta = get_metric_metadata(ic, display_name, readme_path)
+            _metadata[ic] = {
+                "metric_name": html_module.escape(str(meta.get("metric_name", display_name))),
+                "description": html_module.escape(str(meta.get("description", ""))),
+                "author": html_module.escape(str(meta.get("author", ""))),
+                "source": html_module.escape(str(meta.get("source", ""))),
+                "period": html_module.escape(str(meta.get("period", ""))),
+                "download_date": html_module.escape(str(meta.get("download_date", ""))),
+            }
+        metadata_json = json_module.dumps(_metadata)
+
     # Build choropleth map data for both modes (for dynamic updates)
     map_data_json = "{}"
     if has_bar_plot or has_year_mode:
@@ -541,7 +620,7 @@ def build_country_cluster_report_context(
                 cluster_col = f"cluster_{ic}"
                 if cluster_col not in df_cc.columns:
                     continue
-                f_map, _ = make_choropleth(df_cc, cluster_col, height=320)
+                f_map, _ = make_choropleth(df_cc, cluster_col, height=500)
                 _map_data[kind][ic] = f_map.to_json()
         map_data_json = json_module.dumps(_map_data)
 
@@ -554,12 +633,12 @@ def build_country_cluster_report_context(
             '<div id="data-mode-selector" class="data-mode-selector">'
             '<p class="bar-mode-label"><strong>Data mode:</strong></p>'
             '<div class="bar-mode-radios">'
-            '<label class="bar-mode-radio"><input type="radio" name="data-mode" value="latest" checked> Latest available</label>'
-            '<label class="bar-mode-radio"><input type="radio" name="data-mode" value="latest_year"> Latest year</label>'
+            '<label class="bar-mode-radio"><input type="radio" name="data-mode" value="latest_year" checked> Latest year</label>'
+            '<label class="bar-mode-radio"><input type="radio" name="data-mode" value="latest"> Latest available</label>'
             '</div></div>'
             '<p class="data-mode-desc">Choose how to select values per country: '
-            '<strong>Latest available</strong> uses the most recent value for each country (years may differ). '
-            '<strong>Latest year</strong> uses a single year for all countries. '
+            '<strong>Latest year</strong> (default) uses a single year for all countries, ensuring comparability. '
+            '<strong>Latest available</strong> uses the most recent value for each country (years may differ across countries). '
             'This choice affects the bar chart, map, correlation, and similarity sections below.</p>'
             '<div class="data-mode-divider"></div>'
             '</section>'
@@ -589,14 +668,16 @@ def build_country_cluster_report_context(
             select_html,
             '<div class="bar-map-row">',
             '<div class="bar-chart-cell"><div id="bar-chart-wrap" class="bar-plot-container">',
-            f'<div id="bar-panel-latest" class="bar-mode-panel">' + (bar_latest_html if has_bar_plot else '<p>No data</p>') + '</div>',
-            f'<div id="bar-panel-latest_year" class="bar-mode-panel" style="display:none">' + (bar_year_html if has_year_mode else '') + '</div>',
+            f'<div id="bar-panel-latest" class="bar-mode-panel" style="display:none">' + (bar_latest_html if has_bar_plot else '<p>No data</p>') + '</div>',
+            f'<div id="bar-panel-latest_year" class="bar-mode-panel">' + (bar_year_html if has_year_mode else '') + '</div>',
             '</div></div>',
             '<div class="map-cell">'
             '<div id="choropleth-single" class="choropleth-single"></div>'
+            '<div id="metric-info-box" class="metric-info-box"></div>'
             '</div>',
             '</div>',
             f'<script>window.REPORT_MAP_DATA={map_data_json};</script>',
+            f'<script>window.REPORT_METADATA={metadata_json};</script>',
         ]
 
         trace_map_latest = {c: i for i, c in enumerate(bar_metric_codes)} if has_bar_plot else {}
@@ -606,17 +687,26 @@ def build_country_cluster_report_context(
         script_parts = [
             '<script>',
             f'var traceMap={trace_map_json};',
-            'var currentMode="latest";',
+            'var currentMode="latest_year";',
             'var currentMetric=document.getElementById("bar-metric-select")&&document.getElementById("bar-metric-select").value;',
             'function getBarDiv(){ var p=document.getElementById("bar-panel-"+currentMode); return p?p.querySelector(".plotly-graph-div"):null; }',
             'function getMapDiv(){ return document.getElementById("choropleth-single"); }',
             'function updateBar(){ var sel=document.getElementById("bar-metric-select"); if(!sel)return; var code=sel.options[sel.selectedIndex].value; var idx=traceMap[currentMode][code]; if(idx===undefined)idx=0; var cd=getBarDiv(); if(cd){ var n=cd.data.length; var vis=[]; for(var i=0;i<n;i++)vis.push(i===idx); Plotly.restyle(cd,{visible:vis}); Plotly.relayout(cd,{"title.text":sel.options[sel.selectedIndex].text}); } }',
             'var firstMap=true; function updateMap(){ var sel=document.getElementById("bar-metric-select"); if(!sel)return; var code=sel.options[sel.selectedIndex].value; var md=window.REPORT_MAP_DATA; if(!md||!md[currentMode]||!md[currentMode][code])return; var d=JSON.parse(md[currentMode][code]); var el=getMapDiv(); if(el&&d.data&&d.layout){ if(firstMap){ Plotly.newPlot(el,d.data,d.layout,{responsive:true}); firstMap=false; }else{ Plotly.react(el,d.data,d.layout); } } }',
-            'function onModeChange(){ currentMode=document.querySelector("input[name=data-mode]:checked").value; document.getElementById("bar-panel-latest").style.display=currentMode==="latest"?"block":"none"; document.getElementById("bar-panel-latest_year").style.display=currentMode==="latest_year"?"block":"none"; updateBar(); updateMap(); ["correlation","similarity"].forEach(function(s){ var p=document.getElementById("panel-"+s+"-latest"); var py=document.getElementById("panel-"+s+"-latest_year"); if(p) p.style.display=currentMode==="latest"?"block":"none"; if(py) py.style.display=currentMode==="latest_year"?"block":"none"; }); var cd=getBarDiv(); if(cd) Plotly.Plots.resize(cd); }',
-            'function onMetricChange(){ updateBar(); updateMap(); }',
+            "function updateMetadata(){ var sel=document.getElementById('bar-metric-select'); var el=document.getElementById('metric-info-box'); if(!sel||!el)return; var code=sel.options[sel.selectedIndex].value; var md=window.REPORT_METADATA; if(!md||!md[code]){el.innerHTML='';return;} var m=md[code]; var h=''; if(m.metric_name) h+='<h4 class=\"metric-info-title\">'+m.metric_name+'</h4>'; if(m.description) h+='<p><strong>Description:</strong> '+m.description+'</p>'; h+='<p><strong>Author:</strong> '+(m.author||'\\u2014')+'</p>'; if(m.source) h+='<p><strong>Source:</strong> <a href=\"'+m.source+'\" target=\"_blank\" rel=\"noopener noreferrer\">'+m.source+'</a></p>'; else h+='<p><strong>Source:</strong> \\u2014</p>'; if(m.period) h+='<p><strong>Time range:</strong> '+m.period+'</p>'; h+='<p><strong>Download date:</strong> '+(m.download_date||'\\u2014')+'</p>'; el.innerHTML=h; }",
+            'function resetThresholdRadios(){ '
+            '["ari_"+currentMode,"nmi_"+currentMode,"corr_th_"+currentMode].forEach(function(prefix){ '
+            'var name=prefix.indexOf("corr_")===0?prefix:prefix+"_th"; '
+            'var radios=document.querySelectorAll("input[name=\'"+name+"\']"); '
+            'if(!radios.length) return; '
+            'radios.forEach(function(r){r.checked=false;}); '
+            'radios[0].checked=true; radios[0].dispatchEvent(new Event("change")); '
+            '}); }',
+            'function onModeChange(){ currentMode=document.querySelector("input[name=data-mode]:checked").value; document.getElementById("bar-panel-latest").style.display=currentMode==="latest"?"block":"none"; document.getElementById("bar-panel-latest_year").style.display=currentMode==="latest_year"?"block":"none"; updateBar(); updateMap(); updateMetadata(); ["correlation","similarity"].forEach(function(s){ var p=document.getElementById("panel-"+s+"-latest"); var py=document.getElementById("panel-"+s+"-latest_year"); if(p) p.style.display=currentMode==="latest"?"block":"none"; if(py) py.style.display=currentMode==="latest_year"?"block":"none"; }); resetThresholdRadios(); var cd=getBarDiv(); if(cd) Plotly.Plots.resize(cd); }',
+            'function onMetricChange(){ updateBar(); updateMap(); updateMetadata(); }',
             'document.getElementById("bar-metric-select")&&document.getElementById("bar-metric-select").addEventListener("change",onMetricChange);',
             'document.querySelectorAll("input[name=data-mode]").forEach(function(r){ r.addEventListener("change",onModeChange); });',
-            'document.addEventListener("DOMContentLoaded",function(){ updateMap(); var cd=getBarDiv(); if(cd) Plotly.Plots.resize(cd); });',
+            'document.addEventListener("DOMContentLoaded",function(){ updateMap(); updateMetadata(); var cd=getBarDiv(); if(cd) Plotly.Plots.resize(cd); });',
             '</script>',
         ]
         parts.append("".join(script_parts))
@@ -708,8 +798,23 @@ def build_country_cluster_report_context(
         _n_metrics = len(_cluster_cols)
         _intro_ari = f"Out of {_n_metrics} metrics, groups kept when removing redundant (ARI ≥ threshold)."
         _intro_nmi = f"Out of {_n_metrics} metrics, groups kept when removing redundant (NMI ≥ threshold)."
-        _ari_kept_block = _make_kept_radios_block("ari", _clusters_kept["ARI"], code_to_name) if _clusters_kept and isinstance(_clusters_kept, dict) and "ARI" in _clusters_kept else ""
-        _nmi_kept_block = _make_kept_radios_block("nmi", _clusters_kept["NMI"], code_to_name) if _clusters_kept and isinstance(_clusters_kept, dict) and "NMI" in _clusters_kept else ""
+        _ari_method = f"ari_{kind}"
+        _nmi_method = f"nmi_{kind}"
+        if _n_metrics <= 2:
+            _too_few_msg = (
+                f'<p class="similarity-desc"><em>With only {_n_metrics} metric{"s" if _n_metrics != 1 else ""},'
+                " threshold-based redundancy analysis is not applicable"
+                " (need at least 3 metrics to identify redundant groups).</em></p>"
+            )
+            _table_html["ARI"] = ""
+            _table_html["NMI"] = ""
+            _intro_ari = ""
+            _intro_nmi = ""
+            _ari_kept_block = _too_few_msg
+            _nmi_kept_block = _too_few_msg
+        else:
+            _ari_kept_block = _make_kept_radios_block(_ari_method, _clusters_kept["ARI"], code_to_name) if _clusters_kept and isinstance(_clusters_kept, dict) and "ARI" in _clusters_kept else ""
+            _nmi_kept_block = _make_kept_radios_block(_nmi_method, _clusters_kept["NMI"], code_to_name) if _clusters_kept and isinstance(_clusters_kept, dict) and "NMI" in _clusters_kept else ""
         _table_title_ari = "Metric groups kept (ARI ≥ threshold)"
         _table_title_nmi = "Metric groups kept (NMI ≥ threshold)"
 
@@ -783,20 +888,25 @@ def build_country_cluster_report_context(
         corr_year, sim_year = _build_sections_for_kind("latest_year", add_section_ids=False, include_title=False)
         correlation_section_html = (
             '<section id="correlation-section"><h2>Index correlation</h2>'
-            f'<div id="panel-correlation-latest" class="mode-panel">{corr_latest}</div>'
-            f'<div id="panel-correlation-latest_year" class="mode-panel" style="display:none">{corr_year}</div>'
+            f'<div id="panel-correlation-latest" class="mode-panel" style="display:none">{corr_latest}</div>'
+            f'<div id="panel-correlation-latest_year" class="mode-panel">{corr_year}</div>'
             '</section>'
         )
         similarity_html = (
             '<section id="similarity-section"><h2>Clusters similarity</h2>'
-            f'<div id="panel-similarity-latest" class="mode-panel">{sim_latest}</div>'
-            f'<div id="panel-similarity-latest_year" class="mode-panel" style="display:none">{sim_year}</div>'
+            f'<div id="panel-similarity-latest" class="mode-panel" style="display:none">{sim_latest}</div>'
+            f'<div id="panel-similarity-latest_year" class="mode-panel">{sim_year}</div>'
             '</section>'
         )
     else:
         corr_latest, sim_latest = _build_sections_for_kind("latest", add_section_ids=True)
         correlation_section_html = corr_latest
         similarity_html = sim_latest
+
+    # Additional clusters section (membership vectors + similarity matrices)
+    additional_clusters_html = _build_additional_clusters_section(
+        df_countries_clustered, get_membership_vectors(), get_similarity_matrices(),
+    )
 
     # Data section
     _report_dir = Path(report_path).parent.resolve()
@@ -830,6 +940,7 @@ def build_country_cluster_report_context(
         "bar_section_html": bar_section_html,
         "correlation_section_html": correlation_section_html,
         "similarity_html": similarity_html,
+        "additional_clusters_html": additional_clusters_html,
         "maps_html": maps_html,
         "data_section_html": data_section_html,
         "modal_html": MODAL_HTML,

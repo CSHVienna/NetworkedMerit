@@ -77,7 +77,7 @@ def _hci_plus_value_columns() -> list[dict[str, str]]:
                 "col": f"{base}{sfx}",
                 "index_name": f"{name}{label}",
                 "code": f"{base}{sfx}",
-                "description": desc,
+                "description": f"{desc}{label}",
             })
     return cols
 

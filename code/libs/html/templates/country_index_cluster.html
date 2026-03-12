@@ -53,7 +53,14 @@
     .bar-chart-cell { flex: 1 1 50%; min-width: 0; box-sizing: border-box; }
     .bar-chart-cell .plotly, .bar-chart-cell .plotly-graph-div { width: 100% !important; }
     .map-cell { flex: 1 1 50%; min-width: 280px; box-sizing: border-box; }
-    .choropleth-single { width: 100%; min-height: 320px; }
+    .choropleth-single { width: 100%; min-height: 500px; }
+    .choropleth-single .plotly-graph-div { width: 100% !important; height: 100% !important; }
+    .metric-info-box { margin-top: 16px; padding: 12px 16px; background: #f9f9f9; border: 1px solid #e0e0e0; border-radius: 6px; font-size: 13px; line-height: 1.5; }
+    .metric-info-box p { margin: 4px 0; }
+    .metric-info-box p:first-of-type { margin-top: 0; }
+    .metric-info-box p:last-child { margin-bottom: 0; }
+    .metric-info-box a { color: #1967d2; word-break: break-all; }
+    .metric-info-title { margin: 0 0 8px 0; font-size: 14px; color: #333; }
     .bar-mode-panel { margin: 16px 0; width: 100%; }
     .bar-mode-panel .plotly-graph-div { width: 100% !important; }
     .bar-plot-container { width: 100%; }
@@ -81,6 +88,13 @@
     .metrics-source-table th, .metrics-source-table td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; vertical-align: top; }
     .metrics-source-table th { background: #eee; font-weight: 600; }
     .metrics-source-table td:first-child { font-weight: 500; }
+    #additional-clusters { margin: 32px 0 24px 0; padding-top: 20px; border-top: 1px solid #ddd; }
+    #additional-clusters h2 { margin-bottom: 12px; }
+    .additional-clusters-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; margin-top: 16px; }
+    .additional-cluster-card { background: #f9f9f9; border-radius: 8px; padding: 16px; border: 1px solid #e0e0e0; }
+    .additional-cluster-card h3 { margin: 0 0 6px 0; font-size: 1em; color: #333; }
+    .additional-cluster-map { width: 100%; }
+    .additional-cluster-map .plotly-graph-div { width: 100% !important; }
     #data-section { margin: 32px 0 24px 0; padding-top: 20px; border-top: 1px solid #ddd; }
     #data-section h2 { margin-bottom: 12px; }
     .data-files-table { border-collapse: collapse; font-size: 14px; }
@@ -101,6 +115,7 @@
   {{ bar_section_html | safe }}
   {{ correlation_section_html | safe }}
   {{ similarity_html | safe }}
+  {{ additional_clusters_html | safe }}
   {{ maps_html | safe }}
   {{ data_section_html | safe }}
   {{ modal_html | safe }}
