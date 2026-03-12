@@ -39,7 +39,28 @@
     .similarity-table th, .similarity-table td { border: 1px solid #ccc; padding: 4px 8px; text-align: right; }
     .similarity-table th { background: #f5f5f5; }
     .similarity-desc { font-size: 13px; color: #444; margin-bottom: 12px; max-width: 100%; line-height: 1.4; }
+    #data-mode-section { margin: 24px 0 20px 0; padding: 16px 24px; background: #f9fafb; }
+    .data-mode-divider { border-top: 2px solid #999; margin: 20px 0; }
+    .data-mode-section .data-mode-divider:first-child { margin-top: 0; }
+    .data-mode-desc { font-size: 13px; color: #555; max-width: 720px; margin: 12px auto 0; text-align: center; line-height: 1.45; }
     #bar-section { margin: 24px 0 32px 0; }
+    .data-mode-selector { display: flex; justify-content: center; align-items: center; gap: 16px; margin: 0; }
+    .data-mode-selector .bar-mode-radios { margin-bottom: 0; }
+    .bar-mode-label { margin: 0 8px 0 0; }
+    .bar-mode-radios { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 12px; }
+    .bar-mode-radio { cursor: pointer; font-size: 14px; }
+    .bar-map-row { display: flex; gap: 24px; align-items: flex-start; width: 100%; max-width: 100%; margin: 16px 0; box-sizing: border-box; }
+    .bar-chart-cell { flex: 1 1 50%; min-width: 0; box-sizing: border-box; }
+    .bar-chart-cell .plotly, .bar-chart-cell .plotly-graph-div { width: 100% !important; }
+    .map-cell { flex: 1 1 50%; min-width: 280px; box-sizing: border-box; }
+    .choropleth-single { width: 100%; min-height: 320px; }
+    .bar-mode-panel { margin: 16px 0; width: 100%; }
+    .bar-mode-panel .plotly-graph-div { width: 100% !important; }
+    .bar-plot-container { width: 100%; }
+    #bar-metric-select, #bar-metric-select-latest, #bar-metric-select-year { display: block; width: 100%; max-width: 480px; padding: 8px 12px; font-size: 14px; border: 1px solid #ccc; border-radius: 6px; background: #fff; margin: 12px 0; cursor: pointer; }
+    #bar-metric-select:focus, #bar-metric-select-latest:focus, #bar-metric-select-year:focus { outline: 2px solid #1967d2; border-color: #1967d2; }
+    #bar-section select optgroup { font-weight: 600; color: #333; }
+    #bar-section select option { font-weight: 400; padding: 2px 0; }
     #bar-section .bar-plot-container { width: 100%; margin: 16px 0; }
     #correlation-section { margin: 24px 0 32px 0; }
     #correlation-section .similarity-fig svg { max-width: 100%; height: auto; }
@@ -76,6 +97,7 @@
   <p class="report-meta">{{ report_meta }}</p>
   {{ toc_html | safe }}
   {{ metrics_section_html | safe }}
+  {{ data_mode_section_html | safe }}
   {{ bar_section_html | safe }}
   {{ correlation_section_html | safe }}
   {{ similarity_html | safe }}

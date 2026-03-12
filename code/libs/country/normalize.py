@@ -125,6 +125,23 @@ class ResolvedCountry(NamedTuple):
     country_id: str
 
 
+def is_valid_iso_country_code(code: str | None) -> bool:
+    """Return True only if code is a valid ISO 3166-1 alpha-2 or alpha-3 country code.
+    Rejects non-ISO codes (e.g. World Bank regions: EAS, EAP, MNA, MEA)."""
+    if code is None or not str(code).strip():
+        return False
+    try:
+        import pycountry
+        c = str(code).strip().upper()
+        if len(c) == 2:
+            return pycountry.countries.get(alpha_2=c) is not None
+        if len(c) == 3 and c.isalpha():
+            return pycountry.countries.get(alpha_3=c) is not None
+    except ImportError:
+        pass
+    return False
+
+
 def _to_id(name: str) -> str:
     """Canonical name → country_id: lowercase, spaces and punctuation → underscore."""
     s = name.lower().strip()
@@ -173,7 +190,9 @@ def resolve(
         len(code_orig) in (2, 3) and code_orig.isalpha()
     )
 
-    # If source provided a code, use it (with pycountry for official name when available)
+    # If source provided a code, use it only when pycountry recognizes it as ISO 3166-1.
+    # Non-ISO codes (e.g. World Bank regions: EAS, EAP, MNA, MEA) must get country_code=None
+    # so is_country=False and they are excluded from country-only views.
     if valid_code and pc:
         if len(code_orig) == 2:
             c = pc.countries.get(alpha_2=code_orig)
@@ -183,18 +202,15 @@ def resolve(
             name = c.name or canonical or raw.title()
             cid = _to_id(name)
             return ResolvedCountry(name, c.alpha_3, cid)
-    if valid_code:
-        # Pycountry missing or lookup failed: keep source code so we don't lose it (e.g. AFG for Afghanistan)
+        # Pycountry did not recognize the code (e.g. EAS, EAP) — treat as non-country
         name = canonical or raw.title()
-        # Prefer alpha_3; if source gave alpha_2 and we have pycountry, try to get alpha_3
-        use_code = code_orig
-        if len(code_orig) == 2 and pc:
-            c2 = pc.countries.get(alpha_2=code_orig)
-            if c2 is not None:
-                use_code = c2.alpha_3
-                name = c2.name or name
         cid = _to_id(name)
-        return ResolvedCountry(name, use_code, cid)
+        return ResolvedCountry(name, None, cid)
+    if valid_code and not pc:
+        # Pycountry missing: keep source code so we don't lose it (e.g. AFG for Afghanistan)
+        name = canonical or raw.title()
+        cid = _to_id(name)
+        return ResolvedCountry(name, code_orig, cid)
 
     # Resolve by name: alias first, then pycountry fuzzy
     if canonical is None and pc:

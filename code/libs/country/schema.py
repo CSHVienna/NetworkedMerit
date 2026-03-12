@@ -15,5 +15,6 @@ STANDARD_COLUMNS = (
 )
 
 # Mode for aggregation
-MODE_ALL_YEARS = "all_years"   # Only indices with multiple years (timeseries)
-MODE_LATEST_ONLY = "latest_only"  # All indices, latest value per country
+MODE_ALL_YEARS = "all_years"             # Only indices with multiple years (timeseries)
+MODE_LATEST_AVAILABLE = "latest_available"  # All indices, latest available value per country (years may differ across countries)
+MODE_LATEST_YEAR = "latest_year"         # All indices, data from the single latest year only (same year for all countries per index)

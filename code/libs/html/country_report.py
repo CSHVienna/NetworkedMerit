@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
 
-from libs.country.config import get_country_indices, get_similarity_matrices
+from libs.country.config import SOURCE_GROUPS, get_country_indices, get_similarity_matrices, get_source_key
 from libs.country.readme_metadata import display_label as _display_label_fn, get_config_display_info, get_metric_metadata
 from libs.visuals.country import (
     _qualitative_colors_n,
@@ -23,47 +23,20 @@ from libs.visuals.country import (
     make_choropleth,
 )
 
-SOURCE_LABELS: dict[str, tuple[str, str]] = {
-    "our_world_in_data": (
-        "Our World in Data",
-        "Global development and democracy indices (EIU, V-Dem via OWID).",
-    ),
-    "corruption_data": (
-        "Corruption Data Hub",
-        "Press freedom and transparency indices (data.integritywatch).",
-    ),
-    "jeff_jones": (
-        "Jeff M. Jones",
-        "Country indices on conservatism and population diversity.",
-    ),
-    "cultural": (
-        "Hofstede Insights",
-        "Cultural dimensions (Power Distance, Individualism, etc.).",
-    ),
-    "numbeo": (
-        "Numbeo",
-        "User-contributed quality of life and cost-of-living indices.",
-    ),
-    "WJP": (
-        "World Justice Project",
-        "Rule of law index and factor scores.",
-    ),
-    "similarity": (
-        "Similarity matrices",
-        "Pairwise country similarity/distance matrices.",
-    ),
-}
+_SIMILARITY_LABEL: tuple[str, str] = (
+    "Similarity matrices",
+    "Pairwise country similarity/distance matrices.",
+)
 
 TOC_HTML = """
 <nav class="toc">
   <h2>Contents</h2>
   <ul>
     <li><a href="#metrics-by-source">Indices by source</a></li>
-    <li><a href="#bar-section">Indices distributions</a></li>
+    <li><a href="#bar-section">Index distribution and map</a></li>
     <li><a href="#correlation-section">Indices correlation (r)</a></li>
     <li><a href="#similarity-ari">Clusters similarity (ARI)</a></li>
     <li><a href="#similarity-nmi">Clusters similarity (NMI)</a></li>
-    <li><a href="#maps-section">Clustered countries by index</a></li>
     <li><a href="#data-section">Data</a></li>
   </ul>
 </nav>
@@ -180,22 +153,8 @@ def _display_label(code: str, code_to_name: dict[str, str] | None = None) -> str
 
 
 def _source_key(entry: dict) -> str:
-    path = entry.get("path", "")
-    if "our_world_in_data" in path:
-        return "our_world_in_data"
-    if "corruption_data" in path:
-        return "corruption_data"
-    if "jeff_jones" in path:
-        return "jeff_jones"
-    if "cultural" in path:
-        return "cultural"
-    if "numbeo" in path:
-        return "numbeo"
-    if "WJP" in path:
-        return "WJP"
-    if "GLOBE" in path:
-        return "GLOBE"
-    return "other"
+    key = get_source_key(entry)
+    return key if key in SOURCE_GROUPS else "other"
 
 
 def _metrics_for_entry(entry: dict) -> list[tuple[str, str, str]]:
@@ -228,11 +187,11 @@ def _build_source_tables(cluster_cols: list[str]) -> list[dict]:
             continue
         by_key[key].append(entry)
     source_tables = []
-    for key in ["our_world_in_data", "corruption_data", "jeff_jones", "cultural", "numbeo", "WJP", "GLOBE"]:
+    for key in SOURCE_GROUPS:
         entries = by_key.get(key, [])
         if not entries:
             continue
-        label, src_desc = SOURCE_LABELS.get(key, (key.replace("_", " ").title(), ""))
+        label, src_desc = SOURCE_GROUPS[key]
         metrics = []
         for entry in entries:
             for code, name, desc in _metrics_for_entry(entry):
@@ -246,7 +205,7 @@ def _build_source_tables(cluster_cols: list[str]) -> list[dict]:
         if e.get("code") in clustered_index_codes
     ]
     if sim_metrics:
-        label, src_desc = SOURCE_LABELS["similarity"]
+        label, src_desc = _SIMILARITY_LABEL
         source_tables.append({"label": label, "description": src_desc, "metrics": sim_metrics})
     return source_tables
 
@@ -324,6 +283,63 @@ def _fmt_size(path: Path) -> str:
     return f"{n} B"
 
 
+_BAR_SELECT_PREFIX_GROUPS: list[tuple[str, str]] = [
+    ("eiu_", "EIU (via OWID)"),
+    ("owid_", "Our World in Data"),
+    ("datahub_", "Corruption Data Hub"),
+    ("jj_", "Jeff M. Jones"),
+    ("hofstede_", "Hofstede Insights"),
+    ("numbeo_", "Numbeo"),
+    ("wjp_rol_", "World Justice Project"),
+    ("globe_", "GLOBE"),
+    ("wb_hci_", "World Bank HCI+"),
+    ("wb_", "World Bank"),
+]
+
+
+def _build_bar_metric_select(
+    names: list[str],
+    codes: list[str],
+    select_id: str = "bar-metric-select",
+    use_code_as_value: bool = False,
+) -> str:
+    """Return an HTML <select> for the bar-chart metric picker, grouped by source prefix."""
+    groups: dict[str, list[tuple[Any, str]]] = {}
+    ungrouped: list[tuple[Any, str]] = []
+    for idx, (name, code) in enumerate(zip(names, codes)):
+        val: Any = code if use_code_as_value else idx
+        matched = False
+        for prefix, label in _BAR_SELECT_PREFIX_GROUPS:
+            if code.startswith(prefix):
+                groups.setdefault(label, []).append((val, name))
+                matched = True
+                break
+        if not matched:
+            ungrouped.append((val, name))
+
+    parts = [f'<select id="{html_module.escape(select_id)}">']
+    first = True
+    for _, label in _BAR_SELECT_PREFIX_GROUPS:
+        items = groups.get(label)
+        if not items:
+            continue
+        parts.append(f'<optgroup label="{html_module.escape(label)}">')
+        for val, text in items:
+            sel = " selected" if first else ""
+            first = False
+            parts.append(f'<option value="{html_module.escape(str(val))}"{sel}>{html_module.escape(text)}</option>')
+        parts.append("</optgroup>")
+    if ungrouped:
+        parts.append('<optgroup label="Other">')
+        for val, text in ungrouped:
+            sel = " selected" if first else ""
+            first = False
+            parts.append(f'<option value="{html_module.escape(str(val))}"{sel}>{html_module.escape(text)}</option>')
+        parts.append("</optgroup>")
+    parts.append("</select>")
+    return "\n".join(parts)
+
+
 def build_country_cluster_report_context(
     df_countries_clustered: pd.DataFrame,
     df_latest: pd.DataFrame,
@@ -332,11 +348,13 @@ def build_country_cluster_report_context(
     *,
     report_path: Path | str | None = None,
     readme_path: Path | str | None = None,
-    corr_mat: pd.DataFrame | None = None,
-    df_corr_nonredundant: pd.DataFrame | None = None,
-    corr_kept_by_threshold: dict[float, list[str]] | None = None,
-    clusters_kept_by_threshold: dict[str, dict[float, list[str]]] | None = None,
-    df_clusters_nonredundant: pd.DataFrame | None = None,
+    df_countries_year_clustered: pd.DataFrame | None = None,
+    df_latest_year: pd.DataFrame | None = None,
+    corr_mat: pd.DataFrame | dict[str, pd.DataFrame] | None = None,
+    df_corr_nonredundant: pd.DataFrame | dict[str, pd.DataFrame] | None = None,
+    corr_kept_by_threshold: dict[float, list[str]] | dict[str, dict[float, list[str]]] | None = None,
+    clusters_kept_by_threshold: dict[str, dict[float, list[str]]] | dict[str, dict[str, dict[float, list[str]]]] | None = None,
+    df_clusters_nonredundant: pd.DataFrame | dict[str, pd.DataFrame] | None = None,
     data_files: list[tuple[str, Path | str]] | None = None,
 ) -> dict[str, Any]:
     """
@@ -347,6 +365,20 @@ def build_country_cluster_report_context(
 
     report_path = Path(report_path) if report_path else Path(".")
     readme_path = Path(readme_path) if readme_path else None
+
+    # Keep both modes' data when available (dicts keyed by "latest" / "latest_year")
+    def _get(kw: Any, kind: str) -> Any:
+        if isinstance(kw, dict) and kind in kw:
+            return kw[kind]
+        return kw
+
+    has_year_mode = (
+        df_countries_year_clustered is not None
+        and df_latest_year is not None
+        and len(df_countries_year_clustered) > 0
+        and len(df_latest_year) > 0
+    )
+
     cluster_cols = [c for c in df_countries_clustered.columns if c.startswith("cluster_")]
     code_to_name = (
         df_latest.drop_duplicates("index_code").set_index("index_code")["index_name"].to_dict()
@@ -359,356 +391,412 @@ def build_country_cluster_report_context(
     metrics_section_html = _metrics_section_html(source_tables)
 
     # Bar plot and section
-    index_codes_ordered = [c.replace("cluster_", "") for c in cluster_cols]
-    bar_cols = ["country_id", "country_name", "country_code", "index_code", "index_value"]
-    if "is_country" in df_latest.columns:
-        bar_cols.append("is_country")
-    bar_df = df_latest[[c for c in bar_cols if c in df_latest.columns]].dropna(subset=["index_value"])
-    if "is_country" in bar_df.columns:
-        bar_df = bar_df.query("is_country == True")
-    bar_df = bar_df[bar_df["index_code"].isin(index_codes_ordered)]
+    def _build_bar_figure(
+        _df_latest: pd.DataFrame,
+        _df_countries_clustered: pd.DataFrame,
+        _index_codes_ordered: list[str],
+    ) -> tuple[go.Figure | None, list[str], list[str]]:
+        """Build bar figure for one mode. Returns (fig, metric_names, metric_codes) or (None, [], [])."""
+        bar_cols = ["country_id", "country_name", "country_code", "index_code", "index_value"]
+        if "is_country" in _df_latest.columns:
+            bar_cols.append("is_country")
+        _bar_df = _df_latest[[c for c in bar_cols if c in _df_latest.columns]].dropna(subset=["index_value"])
+        if "is_country" in _bar_df.columns:
+            _bar_df = _bar_df.query("is_country == True")
+        _bar_df = _bar_df[_bar_df["index_code"].isin(_index_codes_ordered)]
 
-    def _bar_colors_for_index(sub_slice: pd.DataFrame, index_code: str):
-        """Return list of colors for each bar using this index's clustering (same logic as choropleths)."""
-        cluster_col = f"cluster_{index_code}"
-        if cluster_col not in df_countries_clustered.columns:
-            return None
-        reset = df_countries_clustered.reset_index()
-        if "country_code" not in reset.columns:
-            return None
-        cluster_df = reset[["country_code", cluster_col]]
-        merged = sub_slice.merge(cluster_df, on="country_code", how="left")
-        col_vals = merged[cluster_col]
-        col_numeric = pd.to_numeric(col_vals, errors="coerce")
-        is_numeric = col_numeric.notna().all()
-        if is_numeric:
-            unique_ints = sorted(col_vals.dropna().unique().astype(int))
-            category_order = [f"Cluster {v}" for v in unique_ints]
-            cluster_cat = col_vals.apply(
-                lambda v: f"Cluster {int(v)}" if pd.notna(v) else None
+        def _bar_colors_for_index(sub_slice: pd.DataFrame, index_code: str):
+            cluster_col = f"cluster_{index_code}"
+            if cluster_col not in _df_countries_clustered.columns:
+                return None
+            reset = _df_countries_clustered.reset_index()
+            if "country_code" not in reset.columns:
+                return None
+            cluster_df = reset[["country_code", cluster_col]]
+            merged = sub_slice.merge(cluster_df, on="country_code", how="left")
+            col_vals = merged[cluster_col]
+            col_numeric = pd.to_numeric(col_vals, errors="coerce")
+            is_numeric = col_numeric.notna().all()
+            if is_numeric:
+                unique_ints = sorted(col_vals.dropna().unique().astype(int))
+                category_order = [f"Cluster {v}" for v in unique_ints]
+                cluster_cat = col_vals.apply(
+                    lambda v: f"Cluster {int(v)}" if pd.notna(v) else None
+                )
+            else:
+                cluster_cat = col_vals.astype(str)
+                category_order = sorted(
+                    c for c in cluster_cat.dropna().unique() if c != "nan"
+                )
+            if not category_order:
+                return None
+            n_clusters = len(category_order)
+            use_extended = not is_numeric and n_clusters > 5
+            color_sequence = _qualitative_colors_n(n_clusters, extended=use_extended)
+            cluster_to_color = dict(zip(category_order, color_sequence))
+            default_color = "#cccccc"
+            return [
+                cluster_to_color.get(c, default_color)
+                if pd.notna(c) and str(c) != "nan"
+                else default_color
+                for c in cluster_cat
+            ]
+
+        bar_traces = []
+        trace_index_to_metric = []
+        for i, ic in enumerate(_index_codes_ordered):
+            sub = _bar_df[_bar_df["index_code"] == ic].sort_values("index_value", ascending=True)
+            if sub.empty:
+                continue
+            trace_index_to_metric.append(i)
+            display_name = get_config_display_info(ic)["index_name"]
+            bar_colors = _bar_colors_for_index(sub, ic)
+            bar_kw: dict[str, Any] = dict(
+                x=sub["index_value"].tolist(),
+                y=sub["country_name"].tolist(),
+                orientation="h",
+                name=display_name,
+                customdata=np.column_stack(
+                    (sub["country_name"].astype(str), sub["index_value"].values)
+                ),
+                hovertemplate="<b>%{customdata[0]}</b><br>Value: %{customdata[1]:.3f}<extra></extra>",
+                visible=(len(bar_traces) == 0),
             )
-        else:
-            cluster_cat = col_vals.astype(str)
-            category_order = sorted(
-                c for c in cluster_cat.dropna().unique() if c != "nan"
-            )
-        if not category_order:
-            return None
-        n_clusters = len(category_order)
-        use_extended = not is_numeric and n_clusters > 5
-        color_sequence = _qualitative_colors_n(n_clusters, extended=use_extended)
-        cluster_to_color = dict(zip(category_order, color_sequence))
-        default_color = "#cccccc"
-        return [
-            cluster_to_color.get(c, default_color)
-            if pd.notna(c) and str(c) != "nan"
-            else default_color
-            for c in cluster_cat
+            if bar_colors is not None:
+                bar_kw["marker"] = dict(color=bar_colors)
+            bar_traces.append(go.Bar(**bar_kw))
+        bar_metric_names: list[str] = []
+        bar_metric_codes: list[str] = []
+        for tr_idx in range(len(bar_traces)):
+            i = trace_index_to_metric[tr_idx]
+            bar_metric_names.append(get_config_display_info(_index_codes_ordered[i])["index_name"])
+            bar_metric_codes.append(_index_codes_ordered[i])
+        if not bar_traces:
+            return None, [], []
+        first_metric_name = bar_metric_names[0]
+        fig_bar = go.Figure(
+            data=bar_traces,
+            layout=go.Layout(
+                title=dict(text=first_metric_name),
+                xaxis_title="Index value",
+                yaxis_title="Country",
+                height=max(
+                    500,
+                    min(
+                        1200,
+                        (_bar_df.groupby("index_code").size().max() * 14) if not _bar_df.empty else 500,
+                    ),
+                ),
+                margin=dict(b=80, l=120),
+                autosize=True,
+            ),
+        )
+        return fig_bar, bar_metric_names, bar_metric_codes
+
+    index_codes_ordered = [c.replace("cluster_", "") for c in cluster_cols]
+    fig_bar, bar_metric_names, bar_metric_codes = _build_bar_figure(
+        df_latest, df_countries_clustered, index_codes_ordered
+    )
+    has_bar_plot = fig_bar is not None
+
+    fig_bar_year = None
+    bar_metric_names_year: list[str] = []
+    bar_metric_codes_year: list[str] = []
+    if has_year_mode:
+        year_cluster_cols = [c for c in df_countries_year_clustered.columns if c.startswith("cluster_")]
+        index_codes_year = [c.replace("cluster_", "") for c in year_cluster_cols]
+        fig_bar_year, bar_metric_names_year, bar_metric_codes_year = _build_bar_figure(
+            df_latest_year, df_countries_year_clustered, index_codes_year
+        )
+        has_year_mode = fig_bar_year is not None
+
+    # Unified metric list (intersection when both modes) for persistent selection
+    if has_bar_plot and has_year_mode:
+        codes_set = set(bar_metric_codes) & set(bar_metric_codes_year)
+        unified_codes = [c for c in bar_metric_codes if c in codes_set]
+        unified_names = [get_config_display_info(c)["index_name"] for c in unified_codes]
+    elif has_bar_plot:
+        unified_codes = bar_metric_codes
+        unified_names = bar_metric_names
+    elif has_year_mode:
+        unified_codes = bar_metric_codes_year
+        unified_names = bar_metric_names_year
+    else:
+        unified_codes = []
+        unified_names = []
+
+    # Build choropleth map data for both modes (for dynamic updates)
+    map_data_json = "{}"
+    if has_bar_plot or has_year_mode:
+        import json as json_module
+        _map_data: dict[str, dict[str, dict]] = {}
+        for kind, df_cc, codes_list in [
+            ("latest", df_countries_clustered, bar_metric_codes if has_bar_plot else []),
+            ("latest_year", df_countries_year_clustered, bar_metric_codes_year if has_year_mode else []),
+        ]:
+            if not codes_list:
+                continue
+            _map_data[kind] = {}
+            for ic in codes_list:
+                cluster_col = f"cluster_{ic}"
+                if cluster_col not in df_cc.columns:
+                    continue
+                f_map, _ = make_choropleth(df_cc, cluster_col, height=320)
+                _map_data[kind][ic] = f_map.to_json()
+        map_data_json = json_module.dumps(_map_data)
+
+    # Data mode section: standalone above bar section when both modes available
+    data_mode_section_html = ""
+    if has_bar_plot and has_year_mode:
+        data_mode_section_html = (
+            '<section id="data-mode-section" class="data-mode-section">'
+            '<div class="data-mode-divider"></div>'
+            '<div id="data-mode-selector" class="data-mode-selector">'
+            '<p class="bar-mode-label"><strong>Data mode:</strong></p>'
+            '<div class="bar-mode-radios">'
+            '<label class="bar-mode-radio"><input type="radio" name="data-mode" value="latest" checked> Latest available</label>'
+            '<label class="bar-mode-radio"><input type="radio" name="data-mode" value="latest_year"> Latest year</label>'
+            '</div></div>'
+            '<p class="data-mode-desc">Choose how to select values per country: '
+            '<strong>Latest available</strong> uses the most recent value for each country (years may differ). '
+            '<strong>Latest year</strong> uses a single year for all countries. '
+            'This choice affects the bar chart, map, correlation, and similarity sections below.</p>'
+            '<div class="data-mode-divider"></div>'
+            '</section>'
+        )
+
+    if has_bar_plot or has_year_mode:
+        select_html = _build_bar_metric_select(
+            unified_names, unified_codes, select_id="bar-metric-select", use_code_as_value=True
+        )
+        include_plotlyjs = "cdn"
+        _plotly_config = {"responsive": True}
+        bar_latest_html = (
+            fig_bar.to_html(full_html=False, include_plotlyjs=include_plotlyjs, config=_plotly_config)
+            if has_bar_plot
+            else ""
+        )
+        bar_year_html = (
+            fig_bar_year.to_html(full_html=False, include_plotlyjs=False, config=_plotly_config)
+            if has_year_mode
+            else ""
+        )
+
+        parts = [
+            '<section id="bar-section"><h2>Index distribution across countries</h2>',
+            '<p>Select a metric from the dropdown. Hover a bar to see the full country name and value. '
+            'Bars and map are colored by that metric\'s country clustering.</p>',
+            select_html,
+            '<div class="bar-map-row">',
+            '<div class="bar-chart-cell"><div id="bar-chart-wrap" class="bar-plot-container">',
+            f'<div id="bar-panel-latest" class="bar-mode-panel">' + (bar_latest_html if has_bar_plot else '<p>No data</p>') + '</div>',
+            f'<div id="bar-panel-latest_year" class="bar-mode-panel" style="display:none">' + (bar_year_html if has_year_mode else '') + '</div>',
+            '</div></div>',
+            '<div class="map-cell">'
+            '<div id="choropleth-single" class="choropleth-single"></div>'
+            '</div>',
+            '</div>',
+            f'<script>window.REPORT_MAP_DATA={map_data_json};</script>',
         ]
 
-    bar_traces = []
-    trace_index_to_metric = []
-    for i, ic in enumerate(index_codes_ordered):
-        sub = bar_df[bar_df["index_code"] == ic].sort_values("index_value", ascending=True)
-        if sub.empty:
-            continue
-        trace_index_to_metric.append(i)
-        display_name = get_config_display_info(ic)["index_name"]
-        bar_colors = _bar_colors_for_index(sub, ic)
-        bar_kw: dict[str, Any] = dict(
-            x=sub["index_value"].tolist(),
-            y=sub["country_name"].tolist(),
-            orientation="h",
-            name=display_name,
-            customdata=np.column_stack(
-                (sub["country_name"].astype(str), sub["index_value"].values)
-            ),
-            hovertemplate="<b>%{customdata[0]}</b><br>Value: %{customdata[1]:.3f}<extra></extra>",
-            visible=(len(bar_traces) == 0),
-        )
-        if bar_colors is not None:
-            bar_kw["marker"] = dict(color=bar_colors)
-        bar_traces.append(go.Bar(**bar_kw))
-    n_bar_traces = len(bar_traces)
-    bar_dropdown_buttons = []
-    for tr_idx in range(n_bar_traces):
-        i = trace_index_to_metric[tr_idx]
-        display_name = get_config_display_info(index_codes_ordered[i])["index_name"]
-        bar_dropdown_buttons.append(
-            dict(
-                label=display_name,
-                method="update",
-                args=[
-                    {"visible": [j == tr_idx for j in range(n_bar_traces)]},
-                    {"title.text": display_name},
-                ],
-            )
-        )
-    first_metric_name = (
-        get_config_display_info(index_codes_ordered[trace_index_to_metric[0]])["index_name"]
-        if bar_traces
-        else "Index value by country"
-    )
-    fig_bar = go.Figure(
-        data=bar_traces,
-        layout=go.Layout(
-            title=dict(text=first_metric_name),
-            xaxis_title="Index value",
-            yaxis_title="Country",
-            height=max(
-                500,
-                min(
-                    1200,
-                    (bar_df.groupby("index_code").size().max() * 14) if not bar_df.empty else 500,
-                ),
-            ),
-            margin=dict(b=80, l=120),
-            updatemenus=[
-                dict(
-                    type="dropdown",
-                    direction="down",
-                    active=0,
-                    x=0.0,
-                    y=1.12,
-                    xanchor="left",
-                    yanchor="top",
-                    buttons=bar_dropdown_buttons,
-                )
-            ],
-        ),
-    )
-    has_bar_plot = bool(bar_traces)
-    if has_bar_plot:
-        bar_section_html = (
-            '<section id="bar-section"><h2>Index distribution across countries</h2>'
-            '<p>Select a metric from the dropdown. Hover a bar to see the full country name and value. '
-            'Bars are colored by that metric\'s country clustering (same clusters as in the maps below).</p>'
-            f'<div class="bar-plot-container">{fig_bar.to_html(full_html=False, include_plotlyjs="cdn")}</div></section>'
-        )
+        trace_map_latest = {c: i for i, c in enumerate(bar_metric_codes)} if has_bar_plot else {}
+        trace_map_year = {c: i for i, c in enumerate(bar_metric_codes_year)} if has_year_mode else {}
+        trace_map_json = __import__("json").dumps({"latest": trace_map_latest, "latest_year": trace_map_year})
+
+        script_parts = [
+            '<script>',
+            f'var traceMap={trace_map_json};',
+            'var currentMode="latest";',
+            'var currentMetric=document.getElementById("bar-metric-select")&&document.getElementById("bar-metric-select").value;',
+            'function getBarDiv(){ var p=document.getElementById("bar-panel-"+currentMode); return p?p.querySelector(".plotly-graph-div"):null; }',
+            'function getMapDiv(){ return document.getElementById("choropleth-single"); }',
+            'function updateBar(){ var sel=document.getElementById("bar-metric-select"); if(!sel)return; var code=sel.options[sel.selectedIndex].value; var idx=traceMap[currentMode][code]; if(idx===undefined)idx=0; var cd=getBarDiv(); if(cd){ var n=cd.data.length; var vis=[]; for(var i=0;i<n;i++)vis.push(i===idx); Plotly.restyle(cd,{visible:vis}); Plotly.relayout(cd,{"title.text":sel.options[sel.selectedIndex].text}); } }',
+            'var firstMap=true; function updateMap(){ var sel=document.getElementById("bar-metric-select"); if(!sel)return; var code=sel.options[sel.selectedIndex].value; var md=window.REPORT_MAP_DATA; if(!md||!md[currentMode]||!md[currentMode][code])return; var d=JSON.parse(md[currentMode][code]); var el=getMapDiv(); if(el&&d.data&&d.layout){ if(firstMap){ Plotly.newPlot(el,d.data,d.layout,{responsive:true}); firstMap=false; }else{ Plotly.react(el,d.data,d.layout); } } }',
+            'function onModeChange(){ currentMode=document.querySelector("input[name=data-mode]:checked").value; document.getElementById("bar-panel-latest").style.display=currentMode==="latest"?"block":"none"; document.getElementById("bar-panel-latest_year").style.display=currentMode==="latest_year"?"block":"none"; updateBar(); updateMap(); ["correlation","similarity"].forEach(function(s){ var p=document.getElementById("panel-"+s+"-latest"); var py=document.getElementById("panel-"+s+"-latest_year"); if(p) p.style.display=currentMode==="latest"?"block":"none"; if(py) py.style.display=currentMode==="latest_year"?"block":"none"; }); var cd=getBarDiv(); if(cd) Plotly.Plots.resize(cd); }',
+            'function onMetricChange(){ updateBar(); updateMap(); }',
+            'document.getElementById("bar-metric-select")&&document.getElementById("bar-metric-select").addEventListener("change",onMetricChange);',
+            'document.querySelectorAll("input[name=data-mode]").forEach(function(r){ r.addEventListener("change",onModeChange); });',
+            'document.addEventListener("DOMContentLoaded",function(){ updateMap(); var cd=getBarDiv(); if(cd) Plotly.Plots.resize(cd); });',
+            '</script>',
+        ]
+        parts.append("".join(script_parts))
+        parts.append("</section>")
+        bar_section_html = "\n".join(parts)
     else:
         bar_section_html = (
             '<section id="bar-section"><h2>Index distribution across countries</h2>'
             '<p>No index values available. Run the notebook from the data-loading cells so that <code>df_latest</code> is in scope.</p></section>'
         )
 
-    # Choropleth maps
-    html_parts = []
-    for i, cluster_col in enumerate(cluster_cols):
-        f, metric_display_name = make_choropleth(df_countries_clustered, cluster_col)
-        frag = f.to_html(
-            full_html=False,
-            include_plotlyjs="cdn" if (i == 0 and not has_bar_plot) else False,
-        )
-        index_code = cluster_col.replace("cluster_", "")
-        meta = get_metric_metadata(index_code, metric_display_name, readme_path)
-        m_name = html_module.escape(meta["metric_name"])
-        author_esc = html_module.escape(meta["author"])
-        source = html_module.escape(meta["source"])
-        period = html_module.escape(meta["period"])
-        download = html_module.escape(meta["download_date"])
-        desc = html_module.escape(meta.get("description", ""))
-        html_parts.append(
-            '<div class="grid-item">'
-            f'<div class="metric-title" data-metric-name="{m_name}" data-description="{desc}" data-author="{author_esc}" '
-            f'data-source="{source}" data-period="{period}" data-download-date="{download}" '
-            f'role="button" tabindex="0" title="Click for metric info">{m_name}</div>'
-            f"{frag}"
-            "</div>"
-        )
-    maps_html = (
-        '<section id="maps-section"><h2>Clustered countries by metric</h2>'
-        f'<div id="choropleth-maps" class="grid">{"".join(html_parts)}</div></section>'
-    )
+    # Maps are now shown next to bar plot (single map updates with mode/metric)
+    maps_html = ""
 
-    # ARI / NMI matrices and similarity section
-    df_c = df_countries_clustered[cluster_cols].dropna(how="any")
-    n = len(cluster_cols)
-    ari_mat = np.eye(n)
-    nmi_mat = np.eye(n)
-    for i in range(n):
-        for j in range(i + 1, n):
-            ari = adjusted_rand_score(df_c.iloc[:, i], df_c.iloc[:, j])
-            nmi = normalized_mutual_info_score(
-                df_c.iloc[:, i], df_c.iloc[:, j], average_method="arithmetic"
+    def _build_sections_for_kind(kind: str, add_section_ids: bool = True, include_title: bool = True) -> tuple[str, str]:
+        """Build correlation and similarity section HTML for a given mode (latest or latest_year).
+        add_section_ids: when False, outer wrap provides ids (used when has_year_mode).
+        include_title: when False, omit h2 from inner content to avoid duplicate titles."""
+        df_cc = df_countries_year_clustered if kind == "latest_year" else df_countries_clustered
+        _cluster_cols = [c for c in df_cc.columns if c.startswith("cluster_")]
+        _corr_mat = _get(corr_mat, kind)
+        _df_corr_nr = _get(df_corr_nonredundant, kind)
+        _corr_kept = _get(corr_kept_by_threshold, kind)
+        _clusters_kept = _get(clusters_kept_by_threshold, kind)
+        _df_clusters_nr = _get(df_clusters_nonredundant, kind)
+
+        df_c = df_cc[_cluster_cols].dropna(how="any")
+        n = len(_cluster_cols)
+        ari_mat = np.eye(n)
+        nmi_mat = np.eye(n)
+        for i in range(n):
+            for j in range(i + 1, n):
+                ari = adjusted_rand_score(df_c.iloc[:, i], df_c.iloc[:, j])
+                nmi = normalized_mutual_info_score(
+                    df_c.iloc[:, i], df_c.iloc[:, j], average_method="arithmetic"
+                )
+                ari_mat[i, j] = ari_mat[j, i] = ari
+                nmi_mat[i, j] = nmi_mat[j, i] = nmi
+        short_names = [c.replace("cluster_", "") for c in _cluster_cols]
+        ari_df = pd.DataFrame(ari_mat, index=short_names, columns=short_names)
+        nmi_df = pd.DataFrame(nmi_mat, index=short_names, columns=short_names)
+        similarity_ari_svg = heatmap_to_inline_svg(
+            ari_df, "ARI", "Adjusted Rand Index (ARI) — 1 = same partition, 0 = random",
+            figsize=(16, 16)
+        )
+        similarity_nmi_svg = heatmap_to_inline_svg(
+            nmi_df, "NMI", "Normalized Mutual Information (NMI) — higher = more agreement",
+            figsize=(16, 16)
+        )
+
+        if _df_clusters_nr is not None and hasattr(_df_clusters_nr, "columns") and "ARI" in _df_clusters_nr.columns and "NMI" in _df_clusters_nr.columns:
+            _df_ari = _df_clusters_nr[["ARI"]].copy()
+            _df_nmi = _df_clusters_nr[["NMI"]].copy()
+        elif _clusters_kept and "ARI" in _clusters_kept and "NMI" in _clusters_kept:
+            th_list_ari = list(_clusters_kept["ARI"].keys())
+            th_list_nmi = list(_clusters_kept["NMI"].keys())
+            _df_ari = pd.DataFrame(
+                {"ARI": [len(_clusters_kept["ARI"][th]) for th in th_list_ari]},
+                index=th_list_ari,
             )
-            ari_mat[i, j] = ari_mat[j, i] = ari
-            nmi_mat[i, j] = nmi_mat[j, i] = nmi
-    short_names = [c.replace("cluster_", "") for c in cluster_cols]
-    ari_df = pd.DataFrame(ari_mat, index=short_names, columns=short_names)
-    nmi_df = pd.DataFrame(nmi_mat, index=short_names, columns=short_names)
-    similarity_ari_svg = heatmap_to_inline_svg(
-        ari_df, "ARI", "Adjusted Rand Index (ARI) — 1 = same partition, 0 = random",
-        figsize=(16, 16)
-    )
-    similarity_nmi_svg = heatmap_to_inline_svg(
-        nmi_df, "NMI", "Normalized Mutual Information (NMI) — higher = more agreement",
-        figsize=(16, 16)
-    )
-
-    # Threshold tables for ARI/NMI: use provided data or compute from ari_df/nmi_df so tables are never empty
-    if df_clusters_nonredundant is not None and "ARI" in df_clusters_nonredundant.columns and "NMI" in df_clusters_nonredundant.columns:
-        _df_ari = df_clusters_nonredundant[["ARI"]].copy()
-        _df_nmi = df_clusters_nonredundant[["NMI"]].copy()
-    elif clusters_kept_by_threshold and "ARI" in clusters_kept_by_threshold and "NMI" in clusters_kept_by_threshold:
-        th_list_ari = list(clusters_kept_by_threshold["ARI"].keys())
-        th_list_nmi = list(clusters_kept_by_threshold["NMI"].keys())
-        _df_ari = pd.DataFrame(
-            {"ARI": [len(clusters_kept_by_threshold["ARI"][th]) for th in th_list_ari]},
-            index=th_list_ari,
-        )
-        _df_ari.index.name = "ARI threshold"
-        _df_nmi = pd.DataFrame(
-            {"NMI": [len(clusters_kept_by_threshold["NMI"][th]) for th in th_list_nmi]},
-            index=th_list_nmi,
-        )
-        _df_nmi.index.name = "NMI threshold"
-    else:
-        # Compute from ari_df/nmi_df so the report always has tables
-        from libs.country.redundancy import compute_cluster_redundancy
-        _similarity_eval = {
-            "ARI": {"df": ari_df, "threshold": 0.8},
-            "NMI": {"df": nmi_df, "threshold": 0.8},
-        }
-        _df_clusters_nonredundant, clusters_kept_by_threshold, _ = compute_cluster_redundancy(
-            _similarity_eval, short_names
-        )
-        _df_ari = _df_clusters_nonredundant[["ARI"]].copy()
-        _df_nmi = _df_clusters_nonredundant[["NMI"]].copy()
-
-    _table_html: dict[str, str] = {"ARI": "", "NMI": ""}
-    for eval_name, _df in [("ARI", _df_ari), ("NMI", _df_nmi)]:
-        if _df is not None and not _df.empty:
-            _df = _df.copy()
-            _df.index = [f">= {th}" for th in _df.index]
-            _df.index.name = f"{eval_name} threshold"
-            _df.rename(columns={_df.columns[0]: "Metric groups kept"}, inplace=True)
-            _df.columns.name = None
-            _df.reset_index(inplace=True)
-            _table_html[eval_name] = _df.to_html(classes="similarity-table", index=False, border=1)
+            _df_ari.index.name = "ARI threshold"
+            _df_nmi = pd.DataFrame(
+                {"NMI": [len(_clusters_kept["NMI"][th]) for th in th_list_nmi]},
+                index=th_list_nmi,
+            )
+            _df_nmi.index.name = "NMI threshold"
         else:
-            _table_html[eval_name] = "<p>Run the redundant-metrics cell to see the threshold table.</p>"
+            from libs.country.redundancy import compute_cluster_redundancy
+            _similarity_eval = {"ARI": {"df": ari_df, "threshold": 0.8}, "NMI": {"df": nmi_df, "threshold": 0.8}}
+            _df_clusters_nr, _clusters_kept, _ = compute_cluster_redundancy(_similarity_eval, short_names)
+            _df_ari = _df_clusters_nr[["ARI"]].copy()
+            _df_nmi = _df_clusters_nr[["NMI"]].copy()
 
-    _desc_ari = (
-        "ARI measures agreement between two clusterings (i.e., to what extent they are producing the exact same groups of countries). "
-        "ARI = 1 means the two metrics partition countries identically; ARI ≈ 0 means no more agreement than random. "
-        "High ARI for a pair suggests one metric may be redundant."
-    )
-    _desc_nmi = (
-        "NMI measures how much knowing one metric's cluster reduces uncertainty about the other. "
-        "Higher NMI means more consistent (e.g., similar) grouping across the two metrics; low NMI means largely independent partitions. "
-        "High NMI for a pair suggests redundancy."
-    )
-    _n_metrics = len(cluster_cols)
-    _intro_ari = (
-        f"Out of {_n_metrics} metrics, the table below shows how many distinct metric groups remain when we "
-        "remove 'redundant' metrics with ARI ≥ threshold (higher threshold → fewer groups removed or more metrics kept)."
-    )
-    _intro_nmi = (
-        f"Out of {_n_metrics} metrics, the table below shows how many distinct metric groups remain when we "
-        "remove 'redundant' metrics with NMI ≥ threshold (higher threshold → fewer groups removed or more metrics kept)."
-    )
-    _table_title_ari = "Metric groups kept (removed redundant clusters when ARI ≥ threshold)"
-    _table_title_nmi = "Metric groups kept (removed redundant clusters when NMI ≥ threshold)"
+        _table_html: dict[str, str] = {"ARI": "", "NMI": ""}
+        for eval_name, _df in [("ARI", _df_ari), ("NMI", _df_nmi)]:
+            if _df is not None and not _df.empty:
+                _df = _df.copy()
+                _df.index = [f">= {th}" for th in _df.index]
+                _df.index.name = f"{eval_name} threshold"
+                _df.rename(columns={_df.columns[0]: "Metric groups kept"}, inplace=True)
+                _df.columns.name = None
+                _df.reset_index(inplace=True)
+                _table_html[eval_name] = _df.to_html(classes="similarity-table", index=False, border=1)
+            else:
+                _table_html[eval_name] = "<p>Run the redundant-metrics cell.</p>"
 
-    _ari_kept_block = ""
-    _nmi_kept_block = ""
-    if clusters_kept_by_threshold:
-        if "ARI" in clusters_kept_by_threshold:
-            _ari_kept_block = _make_kept_radios_block(
-                "ari", clusters_kept_by_threshold["ARI"], code_to_name
-            )
-        if "NMI" in clusters_kept_by_threshold:
-            _nmi_kept_block = _make_kept_radios_block(
-                "nmi", clusters_kept_by_threshold["NMI"], code_to_name
-            )
+        _desc_ari = "ARI measures agreement between two clusterings. ARI = 1 means identical partition; ARI ≈ 0 means random."
+        _desc_nmi = "NMI measures how much knowing one metric's cluster reduces uncertainty about the other."
+        _n_metrics = len(_cluster_cols)
+        _intro_ari = f"Out of {_n_metrics} metrics, groups kept when removing redundant (ARI ≥ threshold)."
+        _intro_nmi = f"Out of {_n_metrics} metrics, groups kept when removing redundant (NMI ≥ threshold)."
+        _ari_kept_block = _make_kept_radios_block("ari", _clusters_kept["ARI"], code_to_name) if _clusters_kept and isinstance(_clusters_kept, dict) and "ARI" in _clusters_kept else ""
+        _nmi_kept_block = _make_kept_radios_block("nmi", _clusters_kept["NMI"], code_to_name) if _clusters_kept and isinstance(_clusters_kept, dict) and "NMI" in _clusters_kept else ""
+        _table_title_ari = "Metric groups kept (ARI ≥ threshold)"
+        _table_title_nmi = "Metric groups kept (NMI ≥ threshold)"
 
-    similarity_html = (
-        '<section id="similarity-section">'
-        "<h2>Clusters similarity</h2>"
-        "<p class=\"similarity-desc\">For each index we clustered countries (same number of clusters per index (5), using that index's values or a distance matrix). The heatmaps and tables below compare these clusterings across indices: ARI and NMI measure how often two indices put the same countries in the same group. Clustered countries are shown on the maps at the bottom of this report.</p>"
-        '<h3 id="similarity-ari">Adjusted Rand Index (ARI)</h3>'
-        f'<p class="similarity-desc">{_desc_ari}</p>'
-        '<div class="similarity-row">'
-        f'<div class="similarity-fig">{similarity_ari_svg}</div>'
-        f'<div class="similarity-table-wrap"><p><strong>{_table_title_ari}</strong></p><p class="similarity-desc">{_intro_ari}</p>{_table_html["ARI"]}{_ari_kept_block}</div>'
-        "</div>"
-        '<h3 id="similarity-nmi">Normalized Mutual Information (NMI)</h3>'
-        f'<p class="similarity-desc">{_desc_nmi}</p>'
-        '<div class="similarity-row">'
-        f'<div class="similarity-fig">{similarity_nmi_svg}</div>'
-        f'<div class="similarity-table-wrap"><p><strong>{_table_title_nmi}</strong></p><p class="similarity-desc">{_intro_nmi}</p>{_table_html["NMI"]}{_nmi_kept_block}</div>'
-        "</div>"
-        "</section>"
-    )
-
-    # Correlation section
-    if (
-        corr_mat is not None
-        and df_corr_nonredundant is not None
-        and corr_kept_by_threshold is not None
-    ):
-        correlation_heatmap_svg = correlation_heatmap_to_inline_svg(corr_mat)
-        _df_corr = df_corr_nonredundant.copy()
-        _df_corr.reset_index(inplace=True)
-        _df_corr.columns.name = None
-        correlation_table_html = _df_corr.to_html(
-            classes="similarity-table", index=False, border=1
-        )
-        _intro_corr = (
-            f"Out of {len(corr_mat.columns)} indices, the table shows how many distinct index groups remain "
-            "when we remove redundant indices with |r| ≥ threshold (pairwise complete observations)."
-        )
-        _table_title_corr = "Index groups kept (remove redundant when |r| ≥ threshold)"
-        _corr_thresholds = list(corr_kept_by_threshold.keys())
-        _corr_radio_labels = []
-        _corr_kept_divs = []
-        for th in _corr_thresholds:
-            th_safe = str(th).replace(".", "_")
-            _corr_radio_labels.append(
-                f'<label class="threshold-radio"><input type="radio" name="corr_th" value="{th_safe}"> |r| &gt;= {th}</label>'
-            )
-            kept = corr_kept_by_threshold[th]
-            list_items = "".join(
-                f"<li>{html_module.escape(_display_label(x, code_to_name))}</li>" for x in kept
-            )
-            _corr_kept_divs.append(
-                f'<div id="corr_kept_{th_safe}" class="kept-list-content">'
-                f'<p><strong>Indices kept ({len(kept)}):</strong></p><ol>{list_items}</ol></div>'
-            )
-        _corr_radios_html = (
-            '<p class="threshold-radios-label">Select threshold to show indices kept:</p><div class="threshold-radios">'
-            + "".join(_corr_radio_labels)
-            + "</div>"
-        )
-        _corr_kept_divs_html = (
-            '<div id="corr_kept_display" class="kept-display"></div>' + "".join(_corr_kept_divs)
-        )
-        _first_safe = str(_corr_thresholds[0]).replace(".", "_")
-        _corr_kept_js = (
-            "<script>(function(){ var d=document.getElementById('corr_kept_display'); "
-            f"var f=document.getElementById('corr_kept_{_first_safe}'); if(d&&f) d.innerHTML=f.innerHTML; "
-            "document.querySelectorAll('input[name=corr_th]').forEach(function(r){ "
-            "r.addEventListener('change',function(){ var el=document.getElementById('corr_kept_'+this.value); "
-            "if(d&&el) d.innerHTML=el.innerHTML; }); }); "
-            f'var fr=document.querySelector("input[name=corr_th][value=\'{_first_safe}\']"); if(fr) fr.checked=true; '
-            '})();</script>'
-        )
-        correlation_section_html = (
-            '<section id="correlation-section">'
-            "<h2>Index correlation</h2>"
-            "<p class=\"similarity-desc\">Pearson correlation between indices (pairwise complete). Remove redundant indices when |r| ≥ threshold (i.e. abs(r) ≥ threshold; r in [-1, 1]). High |r| suggests redundancy.</p>"
+        _ari_id = "similarity-ari" if kind == "latest" else f"similarity-ari-{kind}"
+        _nmi_id = "similarity-nmi" if kind == "latest" else f"similarity-nmi-{kind}"
+        _sim_attrs = 'id="similarity-section" ' if add_section_ids and kind == "latest" else ""
+        _sim_h2 = '<h2>Clusters similarity</h2>' if include_title else ''
+        sim_html = (
+            f'<section {_sim_attrs}class="similarity-panel-content">'
+            f"{_sim_h2}"
+            f'<h3 id="{_ari_id}">Adjusted Rand Index (ARI)</h3>'
+            f'<p class="similarity-desc">{_desc_ari}</p>'
             '<div class="similarity-row">'
-            f'<div class="similarity-fig">{correlation_heatmap_svg}</div>'
-            f'<div class="similarity-table-wrap"><p><strong>{_table_title_corr}</strong></p><p class="similarity-desc">{_intro_corr}</p>{correlation_table_html}{_corr_radios_html}<div class="kept-display-wrap">{_corr_kept_divs_html}</div>{_corr_kept_js}</div>'
+            f'<div class="similarity-fig">{similarity_ari_svg}</div>'
+            f'<div class="similarity-table-wrap"><p><strong>{_table_title_ari}</strong></p><p class="similarity-desc">{_intro_ari}</p>{_table_html["ARI"]}{_ari_kept_block}</div>'
             "</div>"
-            "</section>"
+            f'<h3 id="{_nmi_id}">Normalized Mutual Information (NMI)</h3>'
+            f'<p class="similarity-desc">{_desc_nmi}</p>'
+            '<div class="similarity-row">'
+            f'<div class="similarity-fig">{similarity_nmi_svg}</div>'
+            f'<div class="similarity-table-wrap"><p><strong>{_table_title_nmi}</strong></p><p class="similarity-desc">{_intro_nmi}</p>{_table_html["NMI"]}{_nmi_kept_block}</div>'
+            "</div></section>"
         )
-    else:
+
+        corr_html = ""
+        if _corr_mat is not None and _df_corr_nr is not None and _corr_kept is not None:
+            corr_heatmap_svg = correlation_heatmap_to_inline_svg(_corr_mat)
+            _df_corr = _df_corr_nr.copy()
+            _df_corr.reset_index(inplace=True)
+            _df_corr.columns.name = None
+            corr_table_html = _df_corr.to_html(classes="similarity-table", index=False, border=1)
+            _intro_corr = f"Out of {len(_corr_mat.columns)} indices, groups kept when |r| ≥ threshold."
+            _corr_thresholds = list(_corr_kept.keys())
+            _corr_radio_labels = []
+            _corr_kept_divs = []
+            for th in _corr_thresholds:
+                th_safe = str(th).replace(".", "_")
+                _corr_radio_labels.append(f'<label class="threshold-radio"><input type="radio" name="corr_th_{kind}" value="{th_safe}"> |r| &gt;= {th}</label>')
+                kept = _corr_kept[th]
+                list_items = "".join(f"<li>{html_module.escape(_display_label(x, code_to_name))}</li>" for x in kept)
+                _corr_kept_divs.append(f'<div id="corr_kept_{kind}_{th_safe}" class="kept-list-content"><p><strong>Indices kept ({len(kept)}):</strong></p><ol>{list_items}</ol></div>')
+            _corr_radios_html = '<p class="threshold-radios-label">Select threshold:</p><div class="threshold-radios">' + "".join(_corr_radio_labels) + "</div>"
+            _corr_kept_divs_html = f'<div id="corr_kept_display_{kind}" class="kept-display"></div>' + "".join(_corr_kept_divs)
+            _first_safe = str(_corr_thresholds[0]).replace(".", "_")
+            _corr_kept_js = (
+                f"<script>(function(){{ var d=document.getElementById('corr_kept_display_{kind}'); "
+                f"var f=document.getElementById('corr_kept_{kind}_{_first_safe}'); if(d&&f) d.innerHTML=f.innerHTML; "
+                f"document.querySelectorAll('input[name=corr_th_{kind}]').forEach(function(r){{ "
+                f"r.addEventListener('change',function(){{ var el=document.getElementById('corr_kept_{kind}_'+this.value); "
+                "if(d&&el) d.innerHTML=el.innerHTML; }); }); })();</script>"
+            )
+            _corr_h2 = '<h2>Index correlation</h2>' if include_title else ''
+            corr_html = (
+                '<div class="correlation-panel-content">'
+                f"{_corr_h2}"
+                "<p class=\"similarity-desc\">Pearson correlation between indices. Remove redundant when |r| ≥ threshold.</p>"
+                '<div class="similarity-row">'
+                f'<div class="similarity-fig">{corr_heatmap_svg}</div>'
+                f'<div class="similarity-table-wrap"><p><strong>Index groups kept</strong></p><p class="similarity-desc">{_intro_corr}</p>{corr_table_html}{_corr_radios_html}<div class="kept-display-wrap">{_corr_kept_divs_html}</div>{_corr_kept_js}</div>'
+                "</div></div>"
+            )
+        else:
+            _corr_h2 = '<h2>Index correlation</h2>' if include_title else ''
+            corr_html = f'<div class="correlation-panel-content">{_corr_h2}<p>Run the correlation cells to include this section.</p></div>'
+
+        return corr_html, sim_html
+
+    # Build sections for both modes when we have both
+    if has_year_mode:
+        corr_latest, sim_latest = _build_sections_for_kind("latest", add_section_ids=False, include_title=False)
+        corr_year, sim_year = _build_sections_for_kind("latest_year", add_section_ids=False, include_title=False)
         correlation_section_html = (
             '<section id="correlation-section"><h2>Index correlation</h2>'
-            "<p>Run the correlation cells (after <code>df_latest_pivoted</code>) to include this section.</p>"
-            "</section>"
+            f'<div id="panel-correlation-latest" class="mode-panel">{corr_latest}</div>'
+            f'<div id="panel-correlation-latest_year" class="mode-panel" style="display:none">{corr_year}</div>'
+            '</section>'
         )
+        similarity_html = (
+            '<section id="similarity-section"><h2>Clusters similarity</h2>'
+            f'<div id="panel-similarity-latest" class="mode-panel">{sim_latest}</div>'
+            f'<div id="panel-similarity-latest_year" class="mode-panel" style="display:none">{sim_year}</div>'
+            '</section>'
+        )
+    else:
+        corr_latest, sim_latest = _build_sections_for_kind("latest", add_section_ids=True)
+        correlation_section_html = corr_latest
+        similarity_html = sim_latest
 
     # Data section
     _report_dir = Path(report_path).parent.resolve()
@@ -738,6 +826,7 @@ def build_country_cluster_report_context(
         "report_meta": f"Generated on {report_timestamp} by {author}",
         "toc_html": TOC_HTML,
         "metrics_section_html": metrics_section_html,
+        "data_mode_section_html": data_mode_section_html,
         "bar_section_html": bar_section_html,
         "correlation_section_html": correlation_section_html,
         "similarity_html": similarity_html,

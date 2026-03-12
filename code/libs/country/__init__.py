@@ -15,7 +15,7 @@ into a unified DataFrame with standardized country fields:
 """
 
 from .api import CountryIndices
-from .cluster import CountryClusterer, cluster_countries, cluster_countries_from_matrix, cluster_countries_from_membership_table
+from .cluster import CountryClusterer, cluster_all_indices, cluster_countries, cluster_countries_from_matrix, cluster_countries_from_membership_table
 from .config import get_similarity_matrices, get_membership_vectors
 from .normalize import resolve, ResolvedCountry
 from .redundancy import (
@@ -30,6 +30,7 @@ from .schema import STANDARD_COLUMNS
 __all__ = [
     "CountryIndices",
     "CountryClusterer",
+    "cluster_all_indices",
     "cluster_countries",
     "cluster_countries_from_matrix",
     "cluster_countries_from_membership_table",

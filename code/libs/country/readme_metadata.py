@@ -109,7 +109,14 @@ INDEX_CODE_TO_README_SECTION: dict[str, str] = {
     "globe_collectivism_ii_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
     "globe_gender_egalitarianism_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
     "globe_assertiveness_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
-    
+    # 1 World Bank R&D expenditure
+    "wb_rd_expenditure_pct_gdp": "Research and development expenditure (% of GDP)",
+}
+
+# Prefix-based fallback: index_codes starting with these prefixes map to the given README section.
+# Checked when an exact match is not found in INDEX_CODE_TO_README_SECTION.
+_INDEX_CODE_PREFIX_TO_README_SECTION: dict[str, str] = {
+    "wb_hci_": "Human Capital Index Plus",
 }
 
 
@@ -244,6 +251,11 @@ def get_metric_metadata(
 
     sections = parse_readme(readme_path)
     section_title = INDEX_CODE_TO_README_SECTION.get(index_code)
+    if not section_title:
+        for prefix, section in _INDEX_CODE_PREFIX_TO_README_SECTION.items():
+            if index_code.startswith(prefix):
+                section_title = section
+                break
     if not section_title or section_title not in sections:
         return {
             "metric_name": index_name,

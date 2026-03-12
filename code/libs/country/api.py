@@ -3,7 +3,7 @@ CountryIndices API: load and standardize country indices from configured sources
 
 Logic:
 1. Full load: read all source files once, normalize (country_name, country_code, country_id, is_country), dedupe.
-2. Mode only filters/aggregates that full table (latest_only vs all_years).
+2. Mode only filters/aggregates that full table (latest_available, latest_year, or all_years).
 3. Optional cache_file: if it exists, load from it (no source files read); if not, build full table, save to cache_file, then apply mode.
 """
 
@@ -17,8 +17,8 @@ import re
 from .config import get_base_path, get_country_indices
 from .loaders import CSVLoader, XLSXLoader
 from .loaders.base import BaseLoader, LoaderResult
-from .normalize import GLOBE_COUNTRY_MERGE, resolve
-from .schema import MODE_ALL_YEARS, MODE_LATEST_ONLY, STANDARD_COLUMNS
+from .normalize import GLOBE_COUNTRY_MERGE, is_valid_iso_country_code, resolve
+from .schema import MODE_ALL_YEARS, MODE_LATEST_AVAILABLE, MODE_LATEST_YEAR, STANDARD_COLUMNS
 
 
 def _to_code_name(s: str) -> str:
@@ -57,12 +57,14 @@ class CountryIndices:
     Usage:
         ci = CountryIndices()
         # No cache: build from sources each time
-        df = ci.load(mode="latest_only")
+        df = ci.load(mode="latest_available")
+        df = ci.load(mode="latest_year")
         df = ci.load(mode="all_years")
 
         # With cache: use file if it exists, else build once and save
-        df = ci.load(mode="latest_only", cache_file="data/processed/country_indices.parquet")
-        df = ci.load(mode="all_years", cache_file="data/processed/country_indices.parquet")  # fast, reads cache only
+        df = ci.load(mode="latest_available", cache_file="data/processed/country_indices.parquet")
+        df = ci.load(mode="latest_year", cache_file="data/processed/country_indices.parquet")
+        df = ci.load(mode="all_years", cache_file="data/processed/country_indices.parquet")
     """
 
     def __init__(self, base_path: Path | None = None):
@@ -74,7 +76,7 @@ class CountryIndices:
 
     def load(
         self,
-        mode: Literal["all_years", "latest_only"] = "latest_only",
+        mode: Literal["all_years", "latest_available", "latest_year"] = "latest_available",
         cache_file: str | Path | None = None,
         base_path: Path | None = None,
         sources: list[dict] | None = None,
@@ -88,8 +90,12 @@ class CountryIndices:
 
         Parameters
         ----------
-        mode : 'all_years' | 'latest_only'
-            - latest_only: one row per (country_id, index_name) with the latest value per country.
+        mode : 'latest_available' | 'latest_year' | 'all_years'
+            - latest_available: one row per (country_id, index_code) with the latest
+              available value per country; years may differ across countries.
+            - latest_year: one row per (country_id, index_code) using only the single
+              latest year that has data for each index (same year for all countries
+              within an index; countries without data for that year are dropped).
             - all_years: only indices that have multiple years; full timeseries.
         cache_file : optional path to a cache file (.parquet or .csv). If it exists, the full table is loaded from it (no source files read). If it does not exist, the full table is built, saved here, then mode is applied.
         base_path : optional path to data root (only used when building from sources).
@@ -102,6 +108,11 @@ class CountryIndices:
         path = Path(cache_file) if cache_file else None
         if path is not None and path.exists():
             full_df = self._read_cache(path)
+            # Correct is_country for cached data (may have been built with old logic)
+            if "country_code" in full_df.columns and "is_country" in full_df.columns:
+                full_df["is_country"] = full_df["country_code"].apply(
+                    lambda x: x is not None and pd.notna(x) and is_valid_iso_country_code(str(x))
+                )
         else:
             full_df = self._build_full_df(
                 base_path=base_path or self._base_path,
@@ -113,8 +124,10 @@ class CountryIndices:
         if full_df.empty:
             return pd.DataFrame(columns=list(STANDARD_COLUMNS))
 
-        if mode == MODE_LATEST_ONLY:
-            return self._apply_latest_only(full_df)
+        if mode == MODE_LATEST_AVAILABLE:
+            return self._apply_latest_available(full_df)
+        if mode == MODE_LATEST_YEAR:
+            return self._apply_latest_year(full_df)
         if mode == MODE_ALL_YEARS:
             return self._apply_all_years(full_df)
         return full_df[list(STANDARD_COLUMNS)].copy()
@@ -163,7 +176,9 @@ class CountryIndices:
         df["country_name"] = [r.country_name for r in resolved]
         df["country_code"] = [r.country_code for r in resolved]
         df["country_id"] = [r.country_id for r in resolved]
-        df["is_country"] = df["country_code"].notna()
+        df["is_country"] = df["country_code"].apply(
+            lambda x: x is not None and pd.notna(x) and is_valid_iso_country_code(str(x))
+        )
         df = df.drop(columns=["country"], errors="ignore")
         if "index_code" not in df.columns or df["index_code"].isna().all():
             df["index_code"] = df["index_name"].astype(str).map(_to_code_name)
@@ -195,8 +210,8 @@ class CountryIndices:
         else:
             df.to_parquet(path, index=False)
 
-    def _apply_latest_only(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Filter/aggregate full table: one row per (country_id, index_code), latest year."""
+    def _apply_latest_available(self, df: pd.DataFrame) -> pd.DataFrame:
+        """One row per (country_id, index_code): each country's latest available year (years may differ across countries)."""
         df = df.copy()
         if "index_code" not in df.columns or df["index_code"].isna().all():
             df["index_code"] = df["index_name"].astype(str).map(_to_code_name)
@@ -207,6 +222,28 @@ class CountryIndices:
         if with_year.empty:
             return no_year[list(STANDARD_COLUMNS)].reset_index(drop=True)
         latest = with_year.loc[with_year.groupby(["country_id", "index_code"])["year"].idxmax()]
+        out = pd.concat([no_year, latest], ignore_index=True)
+        out = out[list(STANDARD_COLUMNS)]
+        return out.sort_values(["country_name", "index_code"]).reset_index(drop=True)
+
+    def _apply_latest_year(self, df: pd.DataFrame) -> pd.DataFrame:
+        """One row per (country_id, index_code): only the single latest year per index (same year for all countries within each index)."""
+        df = df.copy()
+        if "index_code" not in df.columns or df["index_code"].isna().all():
+            df["index_code"] = df["index_name"].astype(str).map(_to_code_name)
+        df["year"] = pd.to_numeric(df["year"], errors="coerce")
+        has_year = df[df["year"].notna()]
+        no_year = df[df["year"].isna()].drop_duplicates(subset=["country_id", "index_code"], keep="first")
+        if has_year.empty:
+            return no_year[list(STANDARD_COLUMNS)].reset_index(drop=True)
+        max_year_per_index = has_year.groupby("index_code")["year"].max()
+        merged = has_year.merge(
+            max_year_per_index.rename("_max_year"),
+            left_on="index_code",
+            right_index=True,
+        )
+        latest = merged[merged["year"] == merged["_max_year"]].drop(columns=["_max_year"])
+        latest = latest.drop_duplicates(subset=["country_id", "index_code"], keep="first")
         out = pd.concat([no_year, latest], ignore_index=True)
         out = out[list(STANDARD_COLUMNS)]
         return out.sort_values(["country_name", "index_code"]).reset_index(drop=True)

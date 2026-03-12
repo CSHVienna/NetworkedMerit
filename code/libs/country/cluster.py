@@ -2,7 +2,7 @@
 Cluster countries by similarity on a given index (metric).
 
 Supports:
-- latest_only: one value per country → cluster on that single value (or optionally
+- latest_available: one value per country → cluster on that single value (or optionally
   load all_years and take latest yourself before clustering).
 - all_years with strategy:
   - "vector": each country = vector of metric values (one per year); one global clustering.
@@ -71,6 +71,40 @@ def _standardize_country_labels(labels: list[str]) -> pd.DataFrame:
             columns=["country_original", "country_name", "country_code", "country_id", "is_country"]
         )
     # Ensure stable ordering and uniqueness by country_id
+    df = df.drop_duplicates(subset=["country_id"]).reset_index(drop=True)
+    return df
+
+
+def _standardize_country_codes(codes: list[str]) -> pd.DataFrame:
+    """
+    Standardize a list of ISO country codes to match the project-wide schema.
+
+    Like _standardize_country_labels but passes values as country_code_original
+    to resolve(), which is the proper path for ISO alpha-2/3 codes.
+
+    Returns a DataFrame with:
+    [country_original, country_name, country_code, country_id, is_country]
+    """
+    rows: list[dict[str, object]] = []
+    for raw in codes:
+        raw_str = str(raw).strip().upper()
+        if not raw_str:
+            continue
+        resolved = resolve(raw_str, country_code_original=raw_str)
+        rows.append(
+            {
+                "country_original": raw_str,
+                "country_name": resolved.country_name,
+                "country_code": resolved.country_code,
+                "country_id": resolved.country_id,
+                "is_country": resolved.country_code is not None,
+            }
+        )
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return pd.DataFrame(
+            columns=["country_original", "country_name", "country_code", "country_id", "is_country"]
+        )
     df = df.drop_duplicates(subset=["country_id"]).reset_index(drop=True)
     return df
 
@@ -160,6 +194,7 @@ def _load_country_matrix(
                 "country_id": cid,
                 "country_name": res.country_name,
                 "country_code": res.country_code,
+                "is_country": res.country_code is not None,
             })
     info = pd.DataFrame(info_rows).sort_values("country_id").reset_index(drop=True)
 
@@ -192,10 +227,15 @@ def _load_country_membership_table(
     Expected table layout: one row per country; one column with country names,
     one column with cluster labels.
 
-    Returns a DataFrame with [country_id, country_name, country_code, cluster].
+    Returns a DataFrame with [country_id, country_name, country_code, is_country, cluster].
     """
+    country_code_col: str | None = None
     if config is not None:
-        country_col = config["columns"]["country"]
+        columns = config.get("columns", {})
+        country_col = columns.get("country")
+        country_code_col = columns.get("country_code")
+        if not country_col and not country_code_col:
+            raise ValueError("config columns must have 'country' or 'country_code'.")
         cluster_col = config.get("cluster_col")
         if cluster_col is None and config.get("value_columns"):
             cluster_col = config["value_columns"][0]["col"]
@@ -217,6 +257,10 @@ def _load_country_membership_table(
     if data is None:
         raise ValueError("data must be provided when config is not used.")
 
+    # Determine which column identifies countries (name or code)
+    id_col = country_col or country_code_col
+    use_code = country_col is None and country_code_col is not None
+
     if isinstance(data, pd.DataFrame):
         df = data.copy()
     else:
@@ -230,34 +274,35 @@ def _load_country_membership_table(
         else:
             raise ValueError(f"Unsupported table file type: {suffix!r} (expected .csv, .xls, or .xlsx).")
 
-    if country_col not in df.columns:
-        raise ValueError(f"Country column {country_col!r} not found in table columns: {list(df.columns)}")
+    if id_col not in df.columns:
+        raise ValueError(f"Country column {id_col!r} not found in table columns: {list(df.columns)}")
     if cluster_col not in df.columns:
         raise ValueError(f"Cluster column {cluster_col!r} not found in table columns: {list(df.columns)}")
 
-    # Drop rows without a cluster assignment
-    work = df[[country_col, cluster_col]].copy()
+    work = df[[id_col, cluster_col]].copy()
     work = work[work[cluster_col].notna()]
-    work[country_col] = work[country_col].astype(str).str.strip()
+    work[id_col] = work[id_col].astype(str).str.strip()
     work[cluster_col] = work[cluster_col].astype(str).str.strip()
-    work = work[work[country_col] != ""]
+    work = work[work[id_col] != ""]
     work = work[work[cluster_col] != ""]
     if work.empty:
         raise ValueError("No valid (country, cluster) rows found in membership table.")
 
-    # Standardize country labels and attach clusters
-    country_labels = work[country_col].tolist()
-    info = _standardize_country_labels(country_labels)
+    if use_code:
+        codes = work[id_col].tolist()
+        info = _standardize_country_codes(codes)
+    else:
+        country_labels = work[id_col].tolist()
+        info = _standardize_country_labels(country_labels)
     if info.empty:
         raise ValueError("No valid countries could be resolved from membership table.")
 
-    work = work.rename(columns={country_col: "country_original"})
+    work = work.rename(columns={id_col: "country_original"})
     work = work.drop_duplicates(subset=["country_original"])
     merged = info.merge(work[["country_original", cluster_col]], on="country_original", how="left")
     merged = merged.rename(columns={cluster_col: "cluster"})
 
-    # Keep only the standardized fields plus cluster
-    cols = ["country_id", "country_name", "country_code", "cluster"]
+    cols = ["country_id", "country_name", "country_code", "is_country", "cluster"]
     return merged[cols].copy()
 
 
@@ -265,7 +310,7 @@ class CountryClusterer:
     """
     Cluster countries by a given index (metric).
 
-    For data with a single value per country (e.g. latest_only), clustering is
+    For data with a single value per country (e.g. latest_available), clustering is
     done on that value (optionally with other metrics as extra features).
 
     For all_years data you can choose:
@@ -294,7 +339,7 @@ class CountryClusterer:
         countries_only : if True, restrict to rows with is_country == True.
         all_years_strategy : how to use years when data has multiple years for this metric.
             - "latest": one value per country (each country's latest year); no requirement that
-              all countries share the same years. Use this for "latest_only" semantics.
+              all countries share the same years. Use this for "latest_available" semantics.
             - "vector": one row per country, columns = years; one global clustering.
             - "per_year": one clustering per year (countries clustered within each year).
             If None and data has multiple years, fit() will ask (or you set it before fit).
@@ -585,13 +630,13 @@ class CountryMatrixClusterer:
         """
         Return a DataFrame with country_id and cluster label.
 
-        Columns: [country_id, country_name, country_code, cluster]
+        Columns: [country_id, country_name, country_code, is_country, cluster]
         """
         if self._labels_ is None:
             raise RuntimeError("CountryMatrixClusterer.fit() must be called before get_labels().")
         out = self.info.copy()
         out["cluster"] = self._labels_
-        cols = [c for c in ["country_id", "country_name", "country_code", "cluster"] if c in out.columns]
+        cols = [c for c in ["country_id", "country_name", "country_code", "is_country", "cluster"] if c in out.columns]
         return out[cols]
 
 
@@ -619,7 +664,7 @@ def cluster_countries_from_matrix(
 
     Returns
     -------
-    DataFrame with [country_id, country_name, country_code, cluster].
+    DataFrame with [country_id, country_name, country_code, is_country, cluster].
     """
     if config is None and not isinstance(data, pd.DataFrame):
         from .config import get_base_path, get_similarity_matrices
@@ -659,7 +704,7 @@ def cluster_countries_from_membership_table(
 
     Returns
     -------
-    DataFrame with [country_id, country_name, country_code, cluster].
+    DataFrame with [country_id, country_name, country_code, is_country, cluster].
 
     The number of clusters is inferred from the unique values in the cluster
     column; there is no n_clusters parameter.
@@ -698,3 +743,127 @@ def cluster_countries(
     )
     c.fit(n_clusters=n_clusters, scale=scale, all_years_strategy=all_years_strategy)
     return c.get_labels()
+
+
+def cluster_all_indices(
+    df_latest: pd.DataFrame,
+    index_codes: list[str] | None = None,
+    n_clusters: int = 5,
+    *,
+    include_similarity_matrices: bool = True,
+    include_membership_vectors: bool = True,
+    countries_only: bool = True,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    Cluster countries across all index types and return the combined results.
+
+    Runs three clustering strategies:
+    1. Scalar indices — one KMeans clustering per index_code via CountryClusterer.
+    2. Distance/similarity matrices — agglomerative clustering via cluster_countries_from_matrix.
+    3. Pre-assigned membership tables — label import via cluster_countries_from_membership_table.
+
+    Parameters
+    ----------
+    df_latest : DataFrame in standard schema (from CountryIndices.load).
+    index_codes : which index_code values to cluster (strategy 1).
+        If None, uses all unique index_codes in df_latest.
+    n_clusters : number of clusters for strategies 1 and 2.
+    include_similarity_matrices : run strategy 2 (distance matrices from config).
+    include_membership_vectors : run strategy 3 (membership tables from config).
+    countries_only : if True, restrict to rows with is_country == True.
+
+    Returns
+    -------
+    (df_latest_clustered, df_countries_clustered)
+        df_latest_clustered : df_latest (countries only) with cluster_<code> columns appended.
+        df_countries_clustered : one row per country_id with all cluster_<code> columns.
+            The is_country column is dropped from this frame.
+    """
+    from .config import get_base_path, get_membership_vectors, get_similarity_matrices
+
+    if countries_only:
+        df_work = df_latest.query("is_country == True").copy()
+    else:
+        df_work = df_latest.copy()
+
+    df_countries = (
+        df_work[["country_id", "country_name", "country_code", "is_country"]]
+        .drop_duplicates()
+        .reset_index(drop=True)
+        .set_index("country_id")
+    )
+
+    cluster_series_for_latest: dict[str, pd.Series] = {}
+    cluster_series_for_countries: dict[str, pd.Series] = {}
+
+    if index_codes is None:
+        index_codes = list(df_latest["index_code"].unique())
+
+    print(f"Clustering {len(index_codes)} indices ...")
+    for ic in index_codes:
+        col = f"cluster_{ic}"
+        c = CountryClusterer(df_latest, metric=ic, all_years_strategy="latest")
+        c.fit(n_clusters=n_clusters)
+        labels = c.get_labels()
+
+        cluster_series_for_latest[col] = labels.set_index(labels.index)["cluster"]
+        cluster_series_for_countries[col] = (
+            labels.set_index("country_id")["cluster"].rename(col)
+        )
+
+    if include_similarity_matrices:
+        sim_cfgs = get_similarity_matrices()
+        base = get_base_path()
+        print(f"Adding {len(sim_cfgs)} clusters based on distance matrix ...")
+        for cfg in sim_cfgs:
+            labels = cluster_countries_from_matrix(
+                str(base / cfg["path"]),
+                n_clusters=n_clusters,
+                config=cfg,
+                linkage="average",
+            )
+            if countries_only and "is_country" in labels.columns:
+                labels = labels.query("is_country == True").copy()
+            col = f'cluster_{cfg["code"]}'
+            cluster_series_for_countries[col] = (
+                labels.set_index("country_id")["cluster"].rename(col)
+            )
+
+    if include_membership_vectors:
+        mem_cfgs = get_membership_vectors()
+        print(f"Adding {len(mem_cfgs)} clusters based on membership table …")
+        for cfg in mem_cfgs:
+            labels = cluster_countries_from_membership_table(config=cfg)
+            if countries_only and "is_country" in labels.columns:
+                labels = labels.query("is_country == True").copy()
+            col = f'cluster_{cfg["name"]}'
+            cluster_series_for_countries[col] = (
+                labels.set_index("country_id")["cluster"].rename(col)
+            )
+
+    df_latest_clustered = df_work.copy()
+    if cluster_series_for_latest:
+        latest_clusters = pd.DataFrame(
+            cluster_series_for_latest, index=df_latest_clustered.index
+        )
+        df_latest_clustered = pd.concat(
+            [df_latest_clustered, latest_clusters], axis=1
+        )
+
+    df_countries_clustered = df_countries.copy()
+    if cluster_series_for_countries:
+        all_clusters = pd.concat(cluster_series_for_countries.values(), axis=1)
+        df_countries_clustered = df_countries_clustered.join(all_clusters, how="left")
+
+    df_countries_clustered.drop(columns=["is_country"], inplace=True)
+
+    n_strategies = len(
+        [c for c in df_countries_clustered.columns if c.startswith("cluster_")]
+    )
+    print(
+        f"Done: {df_latest_clustered.shape[0]} rows in df_latest_clustered, "
+        f"{df_countries_clustered.shape[0]} countries, "
+        f"{n_strategies} clustering strategies."
+    )
+
+    return df_latest_clustered, df_countries_clustered

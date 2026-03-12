@@ -31,6 +31,57 @@ def get_base_path() -> Path:
 # Keys: name, path (glob relative to base), parser, format, columns, optional filters
 # ---------------------------------------------------------------------------
 
+def _hci_plus_value_columns() -> list[dict[str, str]]:
+    """Generate value_columns for all HCI+ metric columns (17 groups × 3 gender variants)."""
+    groups = [
+        ("hcip", "HCI+ Total Score",
+         "Total Human Capital Index Plus score; sum of health, education, and OTJ components."),
+        ("hcip_health_component", "HCI+ Health Component",
+         "Health pillar: productivity effects of survival and childhood growth."),
+        ("hcip_schooling_component", "HCI+ Education Component",
+         "Education pillar: human capital from formal schooling."),
+        ("hcip_work_component", "HCI+ On-the-Job Learning Component",
+         "OTJ pillar: human capital from work experience after age 18."),
+        ("surv_15to60", "Adult Survival Rate (15-60)",
+         "Probability of surviving from age 15 to age 60."),
+        ("nostu", "Not Stunted (under 5)",
+         "Probability of not being stunted for children under 5."),
+        ("eys_pp", "Expected Years Pre-Primary Schooling",
+         "Expected years of pre-primary schooling."),
+        ("hlo", "Harmonized Learning Outcomes",
+         "Harmonized learning outcomes score (200-625 scale)."),
+        ("eys", "Expected Years of Schooling",
+         "Expected years of primary + secondary schooling."),
+        ("lays", "Learning-Adjusted Years of Schooling",
+         "Learning-adjusted years of schooling."),
+        ("ter_ya", "Tertiary Completion Rate",
+         "Fraction completing tertiary education."),
+        ("lfp_ya", "Labor Force Participation (Youth 18-24)",
+         "Labor force participation rate for youth aged 18-24."),
+        ("emp_ya", "Employment Rate (Youth 18-24)",
+         "Employment rate for youth aged 18-24."),
+        ("shr_wemp_ya", "Share Wage Employment (Youth 18-24)",
+         "Share in wage employment for youth aged 18-24."),
+        ("lfp_wa", "Labor Force Participation (Working Age 25-64)",
+         "Labor force participation rate for working age 25-64."),
+        ("emp_wa", "Employment Rate (Working Age 25-64)",
+         "Employment rate for working age 25-64."),
+        ("shr_wemp_wa", "Share Wage Employment (Working Age 25-64)",
+         "Share in wage employment for working age 25-64."),
+    ]
+    suffixes = [("_mf", " (Total)"), ("_m", " (Male)"), ("_f", " (Female)")]
+    cols: list[dict[str, str]] = []
+    for base, name, desc in groups:
+        for sfx, label in suffixes:
+            cols.append({
+                "col": f"{base}{sfx}",
+                "index_name": f"{name}{label}",
+                "code": f"{base}{sfx}",
+                "description": desc,
+            })
+    return cols
+
+
 COUNTRY_INDICES = [
     # ----- Our World in Data (long, Entity/Code/Year/value) -----
     {
@@ -275,10 +326,81 @@ COUNTRY_INDICES = [
         "description": "Nine societal culture dimensions: societal practices (as is) and societal values (should be). Shared motives, values, beliefs, identities, and interpretations or meanings of significant events that result from common experiences of members of collectives that are transmitted across generations. Phase 2 aggregated data.",
     },
 
+    # ----- World Bank: Human Capital Index Plus (wide CSV, multi-year panel) -----
+    {
+        "name": "hci_plus",
+        "path": "world_bank/hci/hci_plus_index_panel.csv",
+        "parser": "csv",
+        "format": "wide",
+        "year": 2025,
+        "columns": {"country": "wbcountryname", "code": "iso3c", "year": "year"},
+        "index_code_prefix": "wb_hci",
+        "value_columns": _hci_plus_value_columns(),
+        "description": "World Bank HCI+ composite of health, education, and on-the-job learning; higher = more expected lifetime productivity.",
+    },
+
+    # ----- World Bank: Research and development expenditure (% of GDP) -----
+    {
+        "name": "research_development_expenditure",
+        "path": "world_bank/research_development_expenditure/API_*.csv",
+        "parser": "csv",
+        "format": "wide_years",
+        "csv_skiprows": 4,
+        "columns": {"country": "Country Name", "code": "Country Code"},
+        "year": 2023,
+        "index_name": "Research and Development Expenditure (% of GDP)",
+        "index_code_prefix": "wb",
+        "code": "rd_expenditure_pct_gdp",
+        "description": "Gross domestic expenditures on R&D as % of GDP, covering business, government, higher education, and non-profit sectors.",
+    },
+
 ]
 
 
 
+
+
+SOURCE_GROUPS: dict[str, tuple[str, str]] = {
+    "our_world_in_data": (
+        "Our World in Data",
+        "Global development and democracy indices (EIU, V-Dem via OWID).",
+    ),
+    "corruption_data": (
+        "Corruption Data Hub",
+        "Press freedom and transparency indices (data.integritywatch).",
+    ),
+    "jeff_jones": (
+        "Jeff M. Jones",
+        "Country indices on conservatism and population diversity.",
+    ),
+    "cultural_index": (
+        "Hofstede Insights",
+        "Cultural dimensions (Power Distance, Individualism, etc.).",
+    ),
+    "numbeo": (
+        "Numbeo",
+        "User-contributed quality of life and cost-of-living indices.",
+    ),
+    "WJP_rule_of_law_index": (
+        "World Justice Project",
+        "Rule of law index and factor scores.",
+    ),
+    "GLOBE": (
+        "GLOBE",
+        "Culturally endorsed leadership theory and societal culture dimensions (Phase 2, 2004).",
+    ),
+    "world_bank": (
+        "World Bank",
+        "Human Capital Index Plus and development indicators.",
+    ),
+}
+"""Maps first path directory of each COUNTRY_INDICES entry to (display label, description).
+Insertion order controls the display order in the HTML report."""
+
+
+def get_source_key(entry: dict[str, Any]) -> str:
+    """Derive source-group key from the first directory component of an entry's path."""
+    return entry.get("path", "").split("/")[0]
 
 
 def get_country_indices() -> list[dict[str, Any]]:
@@ -300,6 +422,14 @@ MEMBERSHIP_VECTORS: list[dict[str, Any]] = [
         "columns": {"country": "Country Name"},
         "cluster_col": "Country Cluster",
         "description": "Cluster of countries based on the GLOBE Phase 2 societal culture study.",
+    },
+    {
+        "name": "income_group",
+        "path": "world_bank/research_development_expenditure/Metadata_Country_API_GB.XPD.RSDV.GD.ZS_DS2_en_csv_v2_38.csv",
+        "parser": "csv",
+        "columns": {"country_code": "Country Code"},
+        "cluster_col": "IncomeGroup",
+        "description": "Cluster of countries based on the Income Group from the World Bank (from the metadata of the research and development expenditure).",
     },
 ]
 

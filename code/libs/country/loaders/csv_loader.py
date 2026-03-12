@@ -29,7 +29,9 @@ class CSVLoader(BaseLoader):
     def load(self, path: Path, source_config: dict[str, Any]) -> LoaderResult:
         sep = source_config.get("csv_sep", ",")
         decimal_comma = source_config.get("value_decimal_comma", False)
-        df = pd.read_csv(path, sep=sep, encoding="utf-8", on_bad_lines="warn")
+        skiprows = source_config.get("csv_skiprows")
+        df = pd.read_csv(path, sep=sep, encoding="utf-8", on_bad_lines="warn",
+                         skiprows=skiprows or None)
         if decimal_comma and "value" in source_config.get("columns", {}):
             value_col = source_config["columns"]["value"]
             if value_col in df.columns:
@@ -39,6 +41,8 @@ class CSVLoader(BaseLoader):
         fmt = source_config.get("format", "long")
         if fmt == "long":
             return self._long_to_rows(df, source_config)
+        if fmt == "wide_years":
+            return self._wide_years_to_rows(df, source_config)
         return self._wide_to_rows(df, source_config)
 
     def _long_to_rows(self, df: pd.DataFrame, cfg: dict[str, Any]) -> LoaderResult:
@@ -97,13 +101,23 @@ class CSVLoader(BaseLoader):
     def _wide_to_rows(self, df: pd.DataFrame, cfg: dict[str, Any]) -> LoaderResult:
         cols = cfg["columns"]
         country_col = cols.get("country")
+        code_col = cols.get("code")
         year_col = cols.get("year")
         value_columns = cfg.get("value_columns", [])
+        value_column_range = cfg.get("value_column_range")
         code_prefix = (cfg.get("index_code_prefix") or "").strip()
         default_year = cfg.get("year")
 
-        # Normalize to list of (col_key, index_name, code_suffix); support dicts or legacy strings
         metrics: list[tuple[str, str, str]] = []
+        if value_column_range and len(value_column_range) >= 2:
+            start = int(value_column_range[0])
+            end = int(value_column_range[1]) if value_column_range[1] is not None else len(df.columns)
+            for i in range(start, min(end, len(df.columns))):
+                col_key = df.columns[i]
+                if pd.isna(col_key) or str(col_key).strip() == "":
+                    continue
+                col_key = str(col_key).strip()
+                metrics.append((col_key, col_key, _to_code_name(col_key)))
         for vc in value_columns:
             if isinstance(vc, dict):
                 col_key = vc.get("col")
@@ -121,10 +135,16 @@ class CSVLoader(BaseLoader):
         if not existing:
             return []
         use_year_col = year_col and year_col in df.columns
+        use_code_col = code_col and code_col in df.columns
 
         rows = []
         for _, r in df.iterrows():
             country = _norm_country(r[country_col])
+            code_orig = None
+            if use_code_col:
+                c = r[code_col]
+                if pd.notna(c) and str(c).strip():
+                    code_orig = str(c).strip()
             year = default_year
             if use_year_col:
                 y = r[year_col]
@@ -144,7 +164,62 @@ class CSVLoader(BaseLoader):
                 index_code = f"{code_prefix}_{code_suffix}" if code_prefix else code_suffix
                 rows.append({
                     "country": country,
-                    "country_code_original": None,
+                    "country_code_original": code_orig,
+                    "index_name": index_name,
+                    "index_code": index_code,
+                    "index_value": val,
+                    "year": year,
+                })
+        return rows
+
+    def _wide_years_to_rows(self, df: pd.DataFrame, cfg: dict[str, Any]) -> LoaderResult:
+        """Wide format where columns are years and each row is a country with one metric."""
+        cols = cfg["columns"]
+        country_col = cols.get("country")
+        code_col = cols.get("code")
+        year_range = cfg.get("year_range")
+        index_name = cfg.get("index_name", "index")
+        prefix = (cfg.get("index_code_prefix") or "").strip()
+        code_suffix = cfg.get("code", "")
+        index_code = f"{prefix}_{code_suffix}" if prefix and code_suffix else _to_code_name(index_name)
+
+        if not country_col or country_col not in df.columns:
+            return []
+
+        year_cols: list[tuple[str, int]] = []
+        for col in df.columns:
+            try:
+                y = int(str(col).strip())
+                if year_range and (y < year_range[0] or y > year_range[1]):
+                    continue
+                year_cols.append((col, y))
+            except (ValueError, TypeError):
+                continue
+        if not year_cols:
+            return []
+
+        use_code_col = code_col and code_col in df.columns
+        rows = []
+        for _, r in df.iterrows():
+            country = _norm_country(r[country_col])
+            if not country:
+                continue
+            code_orig = None
+            if use_code_col:
+                c = r[code_col]
+                if pd.notna(c) and str(c).strip():
+                    code_orig = str(c).strip()
+            for col_name, year in year_cols:
+                val = r[col_name]
+                if pd.isna(val) or (isinstance(val, str) and val.strip() == ""):
+                    continue
+                try:
+                    val = float(val)
+                except (TypeError, ValueError):
+                    continue
+                rows.append({
+                    "country": country,
+                    "country_code_original": code_orig,
                     "index_name": index_name,
                     "index_code": index_code,
                     "index_value": val,
