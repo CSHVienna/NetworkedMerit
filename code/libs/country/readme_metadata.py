@@ -109,7 +109,8 @@ INDEX_CODE_TO_README_SECTION: dict[str, str] = {
     "globe_collectivism_ii_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
     "globe_gender_egalitarianism_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
     "globe_assertiveness_societal_values": "GLOBE Phase 2 (2004) — Leadership and Societal Culture",
-    # 1 World Bank R&D expenditure
+    # 2 World Bank
+    "wb_gini_index": "Gini index",
     "wb_rd_expenditure_pct_gdp": "Research and development expenditure (% of GDP)",
 }
 

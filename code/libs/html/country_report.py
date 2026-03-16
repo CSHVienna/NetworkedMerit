@@ -6,6 +6,7 @@ Separates report logic (what to include, section content) from the template (lay
 from __future__ import annotations
 
 import html as html_module
+import zipfile
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -417,10 +418,15 @@ def build_country_cluster_report_context(
     clusters_kept_by_threshold: dict[str, dict[float, list[str]]] | dict[str, dict[str, dict[float, list[str]]]] | None = None,
     df_clusters_nonredundant: pd.DataFrame | dict[str, pd.DataFrame] | None = None,
     data_files: list[tuple[str, Path | str]] | None = None,
+    zip_data_files: bool = False,
 ) -> dict[str, Any]:
     """
     Build the context dict for the country index cluster HTML report.
     All HTML sections are built here; the template only does variable substitution.
+
+    When zip_data_files is True, each data file is zipped individually
+    (e.g. country_indices.parquet.zip) in the report directory, and the
+    Data section shows download links for each zip.
     """
     import plotly.graph_objects as go
 
@@ -909,9 +915,20 @@ def build_country_cluster_report_context(
     )
 
     # Data section
-    _report_dir = Path(report_path).parent.resolve()
+    _report_dir = Path(report_path).parent.parent.resolve()
     if data_files is None:
         data_files = []
+    if zip_data_files and data_files:
+        zipped: list[tuple[str, Path]] = []
+        for name, full_path in data_files:
+            fp = Path(full_path)
+            if fp.exists():
+                zip_name = f"{name}.zip"
+                zip_path = _report_dir / zip_name
+                with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+                    zf.write(fp, arcname=name)
+                zipped.append((zip_name, zip_path))
+        data_files = zipped
     _data_rows = []
     for name, full_path in data_files:
         full_path = Path(full_path)

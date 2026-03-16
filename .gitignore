@@ -231,6 +231,7 @@ results/models/*
 !results/tables/.gitkeep
 !results/models/.gitkeep
 !results/**/README.md
+results/countries/*.csv
 
 # Allow small result files like CSVs and small PNGs if needed - uncomment below
 # !results/**/*.csv

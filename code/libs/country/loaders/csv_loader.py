@@ -198,6 +198,16 @@ class CSVLoader(BaseLoader):
         if not year_cols:
             return []
 
+        # Drop year columns that are completely empty (no non-null, non-blank values)
+        if cfg.get("drop_empty_year_columns", True):
+            non_empty_year_cols: list[tuple[str, int]] = []
+            for col_name, year in year_cols:
+                s = df[col_name]
+                empty = s.isna() | (s.astype(str).str.strip() == "")
+                if (~empty).any():
+                    non_empty_year_cols.append((col_name, year))
+            year_cols = non_empty_year_cols
+
         use_code_col = code_col and code_col in df.columns
         rows = []
         for _, r in df.iterrows():

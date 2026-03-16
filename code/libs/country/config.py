@@ -354,6 +354,21 @@ COUNTRY_INDICES = [
         "description": "Gross domestic expenditures on R&D as % of GDP, covering business, government, higher education, and non-profit sectors.",
     },
 
+    # ----- World Bank: Gini index -----
+    {
+        "name": "gini_index",
+        "path": "world_bank/gini/API_*.csv",
+        "parser": "csv",
+        "format": "wide_years",
+        "csv_skiprows": 4,
+        "columns": {"country": "Country Name", "code": "Country Code"},
+        "year": 2024,
+        "index_name": "Gini index",
+        "index_code_prefix": "wb",
+        "code": "gini_index",
+        "description": "Income inequality measure: 0 = perfect equality, 100 = perfect inequality. Based on household survey data from World Bank Poverty and Inequality Platform.",
+    },
+
 ]
 
 
