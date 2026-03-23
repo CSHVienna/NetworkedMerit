@@ -3,7 +3,7 @@ CountryIndices API: load and standardize country indices from configured sources
 
 Logic:
 1. Full load: read all source files once, normalize (country_name, country_code, country_id, is_country), dedupe.
-2. Mode only filters/aggregates that full table (latest_available, latest_year, or all_years).
+2. Mode only filters/aggregates that full table (latest_available, latest_year, latest_full_year_per_country, or all_years).
 3. Optional cache_file: if it exists, load from it (no source files read); if not, build full table, save to cache_file, then apply mode.
 """
 
@@ -18,7 +18,7 @@ from .config import get_base_path, get_country_indices
 from .loaders import CSVLoader, XLSXLoader
 from .loaders.base import BaseLoader, LoaderResult
 from .normalize import GLOBE_COUNTRY_MERGE, is_valid_iso_country_code, resolve
-from .schema import MODE_ALL_YEARS, MODE_LATEST_AVAILABLE, MODE_LATEST_YEAR, STANDARD_COLUMNS
+from .schema import MODE_ALL_YEARS, MODE_LATEST_AVAILABLE, MODE_LATEST_FULL_YEAR_PER_COUNTRY, MODE_LATEST_YEAR, STANDARD_COLUMNS
 
 
 def _to_code_name(s: str) -> str:
@@ -59,12 +59,17 @@ class CountryIndices:
         # No cache: build from sources each time
         df = ci.load(mode="latest_available")
         df = ci.load(mode="latest_year")
+        df = ci.load(mode="latest_full_year_per_country", k=5)
         df = ci.load(mode="all_years")
 
         # With cache: use file if it exists, else build once and save
         df = ci.load(mode="latest_available", cache_file="data/processed/country_indices.parquet")
         df = ci.load(mode="latest_year", cache_file="data/processed/country_indices.parquet")
+        df = ci.load(mode="latest_full_year_per_country", cache_file="...", k=5)
         df = ci.load(mode="all_years", cache_file="data/processed/country_indices.parquet")
+
+        # Access year selection log after latest_full_year_per_country:
+        ci.year_selection_log  # DataFrame: index_code, index_name, selected_year, country_count
     """
 
     def __init__(self, base_path: Path | None = None):
@@ -76,10 +81,11 @@ class CountryIndices:
 
     def load(
         self,
-        mode: Literal["all_years", "latest_available", "latest_year"] = "latest_available",
+        mode: Literal["all_years", "latest_available", "latest_year", "latest_full_year_per_country"] = "latest_available",
         cache_file: str | Path | None = None,
         base_path: Path | None = None,
         sources: list[dict] | None = None,
+        k: int = 5,
     ) -> pd.DataFrame:
         """
         Load country indices and return a DataFrame filtered by mode.
@@ -90,16 +96,21 @@ class CountryIndices:
 
         Parameters
         ----------
-        mode : 'latest_available' | 'latest_year' | 'all_years'
+        mode : 'latest_available' | 'latest_year' | 'all_years' | 'latest_full_year_per_country'
             - latest_available: one row per (country_id, index_code) with the latest
               available value per country; years may differ across countries.
             - latest_year: one row per (country_id, index_code) using only the single
               latest year that has data for each index (same year for all countries
               within an index; countries without data for that year are dropped).
             - all_years: only indices that have multiple years; full timeseries.
+            - latest_full_year_per_country: per index, among the k most recent years
+              pick the year with the most country coverage. Selection metadata is
+              stored in ``self.year_selection_log`` (DataFrame with columns
+              index_code, index_name, selected_year, country_count).
         cache_file : optional path to a cache file (.parquet or .csv). If it exists, the full table is loaded from it (no source files read). If it does not exist, the full table is built, saved here, then mode is applied.
         base_path : optional path to data root (only used when building from sources).
         sources : optional list of source config dicts (only used when building from sources).
+        k : number of most-recent years to consider per index (only used by latest_full_year_per_country). Default 5.
 
         Returns
         -------
@@ -130,6 +141,8 @@ class CountryIndices:
             return self._apply_latest_year(full_df)
         if mode == MODE_ALL_YEARS:
             return self._apply_all_years(full_df)
+        if mode == MODE_LATEST_FULL_YEAR_PER_COUNTRY:
+            return self._apply_latest_full_year_per_country(full_df, k=k)
         return full_df[list(STANDARD_COLUMNS)].copy()
 
     def _build_full_df(self, base_path: Path, sources: list[dict]) -> pd.DataFrame:
@@ -220,8 +233,26 @@ class CountryIndices:
         no_year = df[~has_year].drop_duplicates(subset=["country_id", "index_code"], keep="first")
         with_year = df[has_year]
         if with_year.empty:
+            self.year_selection_log = pd.DataFrame(
+                columns=["index_code", "index_name", "min_year", "max_year", "country_count"]
+            )
             return no_year[list(STANDARD_COLUMNS)].reset_index(drop=True)
         latest = with_year.loc[with_year.groupby(["country_id", "index_code"])["year"].idxmax()]
+
+        selection_records: list[dict] = []
+        for code, grp in latest.groupby("index_code"):
+            years_used = grp["year"].dropna()
+            selection_records.append({
+                "index_code": code,
+                "index_name": grp["index_name"].iloc[0],
+                "min_year": int(years_used.min()),
+                "max_year": int(years_used.max()),
+                "country_count": int(len(grp)),
+            })
+        self.year_selection_log = pd.DataFrame(selection_records).sort_values(
+            "index_code"
+        ).reset_index(drop=True)
+
         out = pd.concat([no_year, latest], ignore_index=True)
         out = out[list(STANDARD_COLUMNS)]
         return out.sort_values(["country_name", "index_code"]).reset_index(drop=True)
@@ -235,6 +266,9 @@ class CountryIndices:
         has_year = df[df["year"].notna()]
         no_year = df[df["year"].isna()].drop_duplicates(subset=["country_id", "index_code"], keep="first")
         if has_year.empty:
+            self.year_selection_log = pd.DataFrame(
+                columns=["index_code", "index_name", "selected_year", "country_count"]
+            )
             return no_year[list(STANDARD_COLUMNS)].reset_index(drop=True)
         max_year_per_index = has_year.groupby("index_code")["year"].max()
         merged = has_year.merge(
@@ -244,6 +278,20 @@ class CountryIndices:
         )
         latest = merged[merged["year"] == merged["_max_year"]].drop(columns=["_max_year"])
         latest = latest.drop_duplicates(subset=["country_id", "index_code"], keep="first")
+
+        selection_records: list[dict] = []
+        for code, yr in max_year_per_index.items():
+            grp = latest[latest["index_code"] == code]
+            selection_records.append({
+                "index_code": code,
+                "index_name": grp["index_name"].iloc[0] if not grp.empty else "",
+                "selected_year": int(yr),
+                "country_count": int(len(grp)),
+            })
+        self.year_selection_log = pd.DataFrame(selection_records).sort_values(
+            "index_code"
+        ).reset_index(drop=True)
+
         out = pd.concat([no_year, latest], ignore_index=True)
         out = out[list(STANDARD_COLUMNS)]
         return out.sort_values(["country_name", "index_code"]).reset_index(drop=True)
@@ -261,3 +309,61 @@ class CountryIndices:
         multi_year_codes = year_counts[year_counts > 1].index.tolist()
         out = df[df["index_code"].isin(multi_year_codes)][list(STANDARD_COLUMNS)]
         return out.sort_values(["index_code", "country_name", "year"]).reset_index(drop=True)
+
+    def _apply_latest_full_year_per_country(self, df: pd.DataFrame, k: int = 5) -> pd.DataFrame:
+        """Per index, among the *k* most recent years pick the year with the highest country coverage.
+
+        For each index_code:
+        1. Rank available years descending and keep the top *k*.
+        2. Count how many distinct country_id values have a non-null index_value in each of those years.
+        3. Select the year with the highest count (ties broken by most recent year).
+        4. Return only rows for the selected year.
+
+        A selection log is stored in ``self.year_selection_log`` – a DataFrame
+        with columns (index_code, index_name, selected_year, country_count).
+        """
+        df = df.copy()
+        if "index_code" not in df.columns or df["index_code"].isna().all():
+            df["index_code"] = df["index_name"].astype(str).map(_to_code_name)
+        df["year"] = pd.to_numeric(df["year"], errors="coerce")
+
+        valid = df[df["year"].notna() & df["index_value"].notna()].copy()
+
+        if valid.empty:
+            self.year_selection_log = pd.DataFrame(
+                columns=["index_code", "index_name", "selected_year", "country_count"]
+            )
+            return pd.DataFrame(columns=list(STANDARD_COLUMNS))
+
+        selection_records: list[dict] = []
+        keep_frames: list[pd.DataFrame] = []
+
+        for code, grp in valid.groupby("index_code"):
+            top_k_years = grp["year"].drop_duplicates().nlargest(k).values
+            candidates = grp[grp["year"].isin(top_k_years)]
+            coverage = (
+                candidates.groupby("year")["country_id"]
+                .nunique()
+                .reset_index()
+                .rename(columns={"country_id": "country_count"})
+            )
+            best = coverage.sort_values(
+                ["country_count", "year"], ascending=[False, False]
+            ).iloc[0]
+
+
+            selection_records.append({
+                "index_code": code,
+                "index_name": grp["index_name"].iloc[0],
+                "selected_year": int(best["year"]),
+                "country_count": int(best["country_count"]),
+            })
+            keep_frames.append(grp[grp["year"] == best["year"]])
+
+        self.year_selection_log = pd.DataFrame(selection_records).sort_values(
+            "index_code"
+        ).reset_index(drop=True)
+
+        out = pd.concat(keep_frames, ignore_index=True) if keep_frames else pd.DataFrame(columns=list(STANDARD_COLUMNS))
+        out = out.drop_duplicates(subset=["country_id", "index_code"], keep="first")
+        return out[list(STANDARD_COLUMNS)].sort_values(["country_name", "index_code"]).reset_index(drop=True)

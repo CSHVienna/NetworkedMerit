@@ -403,53 +403,66 @@ def _build_additional_clusters_section(
 
 
 def build_country_cluster_report_context(
-    df_countries_clustered: pd.DataFrame,
-    df_latest: pd.DataFrame,
+    modes: dict[str, dict],
     report_timestamp: str,
     author: str,
     *,
     report_path: Path | str | None = None,
     readme_path: Path | str | None = None,
-    df_countries_year_clustered: pd.DataFrame | None = None,
-    df_latest_year: pd.DataFrame | None = None,
+    common_files: list[tuple[str, Path | str]] | None = None,
     corr_mat: pd.DataFrame | dict[str, pd.DataFrame] | None = None,
     df_corr_nonredundant: pd.DataFrame | dict[str, pd.DataFrame] | None = None,
     corr_kept_by_threshold: dict[float, list[str]] | dict[str, dict[float, list[str]]] | None = None,
     clusters_kept_by_threshold: dict[str, dict[float, list[str]]] | dict[str, dict[str, dict[float, list[str]]]] | None = None,
     df_clusters_nonredundant: pd.DataFrame | dict[str, pd.DataFrame] | None = None,
-    data_files: list[tuple[str, Path | str]] | None = None,
     zip_data_files: bool = False,
 ) -> dict[str, Any]:
     """
     Build the context dict for the country index cluster HTML report.
-    All HTML sections are built here; the template only does variable substitution.
 
-    When zip_data_files is True, each data file is zipped individually
-    (e.g. country_indices.parquet.zip) in the report directory, and the
-    Data section shows download links for each zip.
+    Parameters
+    ----------
+    modes : dict[str, dict]
+        Ordered dict keyed by mode name (e.g. ``"latest_year"``,
+        ``"latest_full_year"``, ``"latest_available"``).  Each value is a
+        dict with::
+
+            "label"                  – display label for the radio button
+            "df_countries_clustered" – DataFrame with ``cluster_*`` columns
+            "df_latest"              – long-form filtered data
+            "files"                  – list[(display_name, full_path)] for downloads
+
+    common_files : list[(name, path)]
+        Download files shared across modes (e.g. the parquet).
+    zip_data_files : bool
+        When True each download file is zipped individually.
     """
     import plotly.graph_objects as go
 
     report_path = Path(report_path) if report_path else Path(".")
     readme_path = Path(readme_path) if readme_path else None
 
-    # Keep both modes' data when available (dicts keyed by "latest" / "latest_year")
     def _get(kw: Any, kind: str) -> Any:
         if isinstance(kw, dict) and kind in kw:
             return kw[kind]
         return kw
 
-    has_year_mode = (
-        df_countries_year_clustered is not None
-        and df_latest_year is not None
-        and len(df_countries_year_clustered) > 0
-        and len(df_latest_year) > 0
-    )
+    # ── Filter to active modes (non-empty DataFrames) ─────────────────────
+    _active: dict[str, dict] = {}
+    for _mk, _md in modes.items():
+        _cc = _md.get("df_countries_clustered")
+        _dl = _md.get("df_latest")
+        if _cc is not None and _dl is not None and len(_cc) > 0 and len(_dl) > 0:
+            _active[_mk] = _md
 
-    cluster_cols = [c for c in df_countries_clustered.columns if c.startswith("cluster_")]
+    _base_key = next(iter(_active), None)
+    _base_cc = _active[_base_key]["df_countries_clustered"] if _base_key else pd.DataFrame()
+    _base_df = _active[_base_key]["df_latest"] if _base_key else pd.DataFrame()
+
+    cluster_cols = [c for c in _base_cc.columns if c.startswith("cluster_")] if not _base_cc.empty else []
     code_to_name = (
-        df_latest.drop_duplicates("index_code").set_index("index_code")["index_name"].to_dict()
-        if "index_code" in df_latest.columns and "index_name" in df_latest.columns
+        _base_df.drop_duplicates("index_code").set_index("index_code")["index_name"].to_dict()
+        if not _base_df.empty and "index_code" in _base_df.columns and "index_name" in _base_df.columns
         else {}
     )
 
@@ -464,7 +477,7 @@ def build_country_cluster_report_context(
         _index_codes_ordered: list[str],
     ) -> tuple[go.Figure | None, list[str], list[str]]:
         """Build bar figure for one mode. Returns (fig, metric_names, metric_codes) or (None, [], [])."""
-        bar_cols = ["country_id", "country_name", "country_code", "index_code", "index_value"]
+        bar_cols = ["country_id", "country_name", "country_code", "index_code", "index_value", "year"]
         if "is_country" in _df_latest.columns:
             bar_cols.append("is_country")
         _bar_df = _df_latest[[c for c in bar_cols if c in _df_latest.columns]].dropna(subset=["index_value"])
@@ -518,15 +531,16 @@ def build_country_cluster_report_context(
             trace_index_to_metric.append(i)
             display_name = get_config_display_info(ic)["index_name"]
             bar_colors = _bar_colors_for_index(sub, ic)
+            _year_col = sub["year"].fillna("").astype(str).replace(r"\.0$", "", regex=True)
             bar_kw: dict[str, Any] = dict(
                 x=sub["index_value"].tolist(),
                 y=sub["country_name"].tolist(),
                 orientation="h",
                 name=display_name,
                 customdata=np.column_stack(
-                    (sub["country_name"].astype(str), sub["index_value"].values)
+                    (sub["country_name"].astype(str), sub["index_value"].values, _year_col.values)
                 ),
-                hovertemplate="<b>%{customdata[0]}</b><br>Value: %{customdata[1]:.3f}<extra></extra>",
+                hovertemplate="<b>%{customdata[0]}</b><br>Value: %{customdata[1]:.3f}<br>Year: %{customdata[2]}<extra></extra>",
                 visible=(len(bar_traces) == 0),
             )
             if bar_colors is not None:
@@ -561,33 +575,36 @@ def build_country_cluster_report_context(
         return fig_bar, bar_metric_names, bar_metric_codes
 
     index_codes_ordered = [c.replace("cluster_", "") for c in cluster_cols]
-    fig_bar, bar_metric_names, bar_metric_codes = _build_bar_figure(
-        df_latest, df_countries_clustered, index_codes_ordered
-    )
-    has_bar_plot = fig_bar is not None
 
-    fig_bar_year = None
-    bar_metric_names_year: list[str] = []
-    bar_metric_codes_year: list[str] = []
-    if has_year_mode:
-        year_cluster_cols = [c for c in df_countries_year_clustered.columns if c.startswith("cluster_")]
-        index_codes_year = [c.replace("cluster_", "") for c in year_cluster_cols]
-        fig_bar_year, bar_metric_names_year, bar_metric_codes_year = _build_bar_figure(
-            df_latest_year, df_countries_year_clustered, index_codes_year
-        )
-        has_year_mode = fig_bar_year is not None
+    # ── Build bar figures for each active mode ────────────────────────────
+    _mode_info: dict[str, dict] = {}
+    for _mk, _md in _active.items():
+        _cc = _md["df_countries_clustered"]
+        _dl = _md["df_latest"]
+        _cols = [c for c in _cc.columns if c.startswith("cluster_")]
+        _codes = [c.replace("cluster_", "") for c in _cols]
+        _fig, _names, _mcodes = _build_bar_figure(_dl, _cc, _codes)
+        if _fig is None:
+            continue
+        _mode_info[_mk] = {
+            "label": _md.get("label", _mk),
+            "df_cc": _cc,
+            "df_latest": _dl,
+            "fig": _fig,
+            "metric_names": _names,
+            "metric_codes": _mcodes,
+            "files": _md.get("files", []),
+        }
 
-    # Unified metric list (intersection when both modes) for persistent selection
-    if has_bar_plot and has_year_mode:
-        codes_set = set(bar_metric_codes) & set(bar_metric_codes_year)
-        unified_codes = [c for c in bar_metric_codes if c in codes_set]
+    has_multiple_modes = len(_mode_info) >= 2
+
+    # Unified metric list (intersection of all available modes)
+    all_code_sets = [set(mi["metric_codes"]) for mi in _mode_info.values()]
+    if all_code_sets:
+        codes_set = set.intersection(*all_code_sets) if len(all_code_sets) > 1 else all_code_sets[0]
+        reference_codes = next(iter(_mode_info.values()))["metric_codes"]
+        unified_codes = [c for c in reference_codes if c in codes_set]
         unified_names = [get_config_display_info(c)["index_name"] for c in unified_codes]
-    elif has_bar_plot:
-        unified_codes = bar_metric_codes
-        unified_names = bar_metric_names
-    elif has_year_mode:
-        unified_codes = bar_metric_codes_year
-        unified_names = bar_metric_names_year
     else:
         unified_codes = []
         unified_names = []
@@ -610,62 +627,112 @@ def build_country_cluster_report_context(
             }
         metadata_json = json_module.dumps(_metadata)
 
-    # Build choropleth map data for both modes (for dynamic updates)
     map_data_json = "{}"
-    if has_bar_plot or has_year_mode:
+    if _mode_info:
         import json as json_module
         _map_data: dict[str, dict[str, dict]] = {}
-        for kind, df_cc, codes_list in [
-            ("latest", df_countries_clustered, bar_metric_codes if has_bar_plot else []),
-            ("latest_year", df_countries_year_clustered, bar_metric_codes_year if has_year_mode else []),
-        ]:
-            if not codes_list:
-                continue
-            _map_data[kind] = {}
-            for ic in codes_list:
+        for _mk, _mi in _mode_info.items():
+            _map_data[_mk] = {}
+            for ic in _mi["metric_codes"]:
                 cluster_col = f"cluster_{ic}"
-                if cluster_col not in df_cc.columns:
+                if cluster_col not in _mi["df_cc"].columns:
                     continue
-                f_map, _ = make_choropleth(df_cc, cluster_col, height=500)
-                _map_data[kind][ic] = f_map.to_json()
+                f_map, _ = make_choropleth(_mi["df_cc"], cluster_col, height=500)
+                _map_data[_mk][ic] = f_map.to_json()
         map_data_json = json_module.dumps(_map_data)
 
-    # Data mode section: standalone above bar section when both modes available
     data_mode_section_html = ""
-    if has_bar_plot and has_year_mode:
+    if has_multiple_modes:
+        _radio_items = []
+        _first = True
+        for _mk, _mi in _mode_info.items():
+            _checked = " checked" if _first else ""
+            _radio_items.append(
+                f'<label class="bar-mode-radio"><input type="radio" name="data-mode" '
+                f'value="{_mk}"{_checked}> {_mi["label"]}</label>'
+            )
+            _first = False
+        _default_mode = next(iter(_mode_info))
+
         data_mode_section_html = (
             '<section id="data-mode-section" class="data-mode-section">'
             '<div class="data-mode-divider"></div>'
             '<div id="data-mode-selector" class="data-mode-selector">'
             '<p class="bar-mode-label"><strong>Data mode:</strong></p>'
             '<div class="bar-mode-radios">'
-            '<label class="bar-mode-radio"><input type="radio" name="data-mode" value="latest_year" checked> Latest year</label>'
-            '<label class="bar-mode-radio"><input type="radio" name="data-mode" value="latest"> Latest available</label>'
+            + "".join(_radio_items) +
             '</div></div>'
             '<p class="data-mode-desc">Choose how to select values per country: '
-            '<strong>Latest year</strong> (default) uses a single year for all countries, ensuring comparability. '
+            '<strong>Latest year</strong> uses a single year for all countries, ensuring comparability. '
+            '<strong>Fullest recent year</strong> picks, per metric, the year (among the k most recent) with the most country coverage. '
             '<strong>Latest available</strong> uses the most recent value for each country (years may differ across countries). '
             'This choice affects the bar chart, map, correlation, and similarity sections below.</p>'
             '<div class="data-mode-divider"></div>'
             '</section>'
         )
 
-    if has_bar_plot or has_year_mode:
+    # Build year labels per mode per index for display in bar chart titles
+    def _compute_year_labels(df_mode: pd.DataFrame | None) -> dict[str, str]:
+        """Return {index_code: year_label} from a mode-filtered DataFrame."""
+        if df_mode is None or df_mode.empty or "year" not in df_mode.columns:
+            return {}
+        _df = df_mode.copy()
+        _df["year"] = pd.to_numeric(_df["year"], errors="coerce")
+        _df = _df[_df["year"].notna()]
+        if _df.empty:
+            return {}
+        labels: dict[str, str] = {}
+        for code, grp in _df.groupby("index_code"):
+            ymin, ymax = int(grp["year"].min()), int(grp["year"].max())
+            labels[code] = str(ymin) if ymin == ymax else f"{ymin}\u2013{ymax}"
+        return labels
+
+    import json as json_module
+    _year_labels: dict[str, dict[str, str]] = {
+        _mk: _compute_year_labels(_mi["df_latest"]) for _mk, _mi in _mode_info.items()
+    }
+    year_labels_json = json_module.dumps(_year_labels)
+
+    def _compute_country_counts(df_mode: pd.DataFrame | None) -> dict[str, int]:
+        """Return {index_code: country_count} from a mode-filtered DataFrame (countries only)."""
+        if df_mode is None or df_mode.empty:
+            return {}
+        _df = df_mode.copy()
+        if "is_country" in _df.columns:
+            _df = _df[_df["is_country"] == True]
+        _df = _df[_df["index_value"].notna()]
+        return _df.groupby("index_code")["country_id"].nunique().to_dict()
+
+    _country_counts: dict[str, dict[str, int]] = {
+        _mk: _compute_country_counts(_mi["df_latest"]) for _mk, _mi in _mode_info.items()
+    }
+    country_counts_json = json_module.dumps(_country_counts)
+
+    if _mode_info:
         select_html = _build_bar_metric_select(
             unified_names, unified_codes, select_id="bar-metric-select", use_code_as_value=True
         )
         include_plotlyjs = "cdn"
         _plotly_config = {"responsive": True}
-        bar_latest_html = (
-            fig_bar.to_html(full_html=False, include_plotlyjs=include_plotlyjs, config=_plotly_config)
-            if has_bar_plot
-            else ""
-        )
-        bar_year_html = (
-            fig_bar_year.to_html(full_html=False, include_plotlyjs=False, config=_plotly_config)
-            if has_year_mode
-            else ""
-        )
+
+        _plotlyjs_used = False
+        def _bar_html(fig, label):
+            nonlocal _plotlyjs_used
+            if fig is None:
+                return ""
+            incl = include_plotlyjs if not _plotlyjs_used else False
+            _plotlyjs_used = True
+            return fig.to_html(full_html=False, include_plotlyjs=incl, config=_plotly_config)
+
+        _default_mode = next(iter(_mode_info))
+
+        bar_panels_html = []
+        for _mk, _mi in _mode_info.items():
+            display = "block" if _mk == _default_mode else "none"
+            content = _bar_html(_mi["fig"], _mk)
+            bar_panels_html.append(
+                f'<div id="bar-panel-{_mk}" class="bar-mode-panel" style="display:{display}">{content}</div>'
+            )
 
         parts = [
             '<section id="bar-section"><h2>Index distribution across countries</h2>',
@@ -674,8 +741,7 @@ def build_country_cluster_report_context(
             select_html,
             '<div class="bar-map-row">',
             '<div class="bar-chart-cell"><div id="bar-chart-wrap" class="bar-plot-container">',
-            f'<div id="bar-panel-latest" class="bar-mode-panel" style="display:none">' + (bar_latest_html if has_bar_plot else '<p>No data</p>') + '</div>',
-            f'<div id="bar-panel-latest_year" class="bar-mode-panel">' + (bar_year_html if has_year_mode else '') + '</div>',
+            *bar_panels_html,
             '</div></div>',
             '<div class="map-cell">'
             '<div id="choropleth-single" class="choropleth-single"></div>'
@@ -684,20 +750,28 @@ def build_country_cluster_report_context(
             '</div>',
             f'<script>window.REPORT_MAP_DATA={map_data_json};</script>',
             f'<script>window.REPORT_METADATA={metadata_json};</script>',
+            f'<script>window.REPORT_YEAR_LABELS={year_labels_json};</script>',
+            f'<script>window.REPORT_COUNTRY_COUNTS={country_counts_json};</script>',
         ]
 
-        trace_map_latest = {c: i for i, c in enumerate(bar_metric_codes)} if has_bar_plot else {}
-        trace_map_year = {c: i for i, c in enumerate(bar_metric_codes_year)} if has_year_mode else {}
-        trace_map_json = __import__("json").dumps({"latest": trace_map_latest, "latest_year": trace_map_year})
+        trace_map_json = __import__("json").dumps({
+            _mk: {c: i for i, c in enumerate(_mi["metric_codes"])}
+            for _mk, _mi in _mode_info.items()
+        })
+
+        _all_mode_keys_json = __import__("json").dumps(list(_mode_info.keys()))
 
         script_parts = [
             '<script>',
             f'var traceMap={trace_map_json};',
-            'var currentMode="latest_year";',
+            f'var allModes={_all_mode_keys_json};',
+            f'var currentMode="{_default_mode}";',
             'var currentMetric=document.getElementById("bar-metric-select")&&document.getElementById("bar-metric-select").value;',
             'function getBarDiv(){ var p=document.getElementById("bar-panel-"+currentMode); return p?p.querySelector(".plotly-graph-div"):null; }',
             'function getMapDiv(){ return document.getElementById("choropleth-single"); }',
-            'function updateBar(){ var sel=document.getElementById("bar-metric-select"); if(!sel)return; var code=sel.options[sel.selectedIndex].value; var idx=traceMap[currentMode][code]; if(idx===undefined)idx=0; var cd=getBarDiv(); if(cd){ var n=cd.data.length; var vis=[]; for(var i=0;i<n;i++)vis.push(i===idx); Plotly.restyle(cd,{visible:vis}); Plotly.relayout(cd,{"title.text":sel.options[sel.selectedIndex].text}); } }',
+            'function getYearLabel(code){ var yl=window.REPORT_YEAR_LABELS; if(!yl||!yl[currentMode]||!yl[currentMode][code])return ""; return yl[currentMode][code]; }',
+            'function getCountryCount(code){ var cc=window.REPORT_COUNTRY_COUNTS; if(!cc||!cc[currentMode]||!cc[currentMode][code])return null; return cc[currentMode][code]; }',
+            'function updateBar(){ var sel=document.getElementById("bar-metric-select"); if(!sel)return; var code=sel.options[sel.selectedIndex].value; var idx=traceMap[currentMode]&&traceMap[currentMode][code]; if(idx===undefined)idx=0; var cd=getBarDiv(); if(cd){ var n=cd.data.length; var vis=[]; for(var i=0;i<n;i++)vis.push(i===idx); Plotly.restyle(cd,{visible:vis}); var title=sel.options[sel.selectedIndex].text; var yr=getYearLabel(code); if(yr) title+=" ("+yr+")"; var nc=getCountryCount(code); if(nc!==null) title+=\'<br><span style="font-size:0.65em;font-weight:normal;color:#888">Countries: \'+nc+"</span>"; Plotly.relayout(cd,{"title.text":title}); } }',
             'var firstMap=true; function updateMap(){ var sel=document.getElementById("bar-metric-select"); if(!sel)return; var code=sel.options[sel.selectedIndex].value; var md=window.REPORT_MAP_DATA; if(!md||!md[currentMode]||!md[currentMode][code])return; var d=JSON.parse(md[currentMode][code]); var el=getMapDiv(); if(el&&d.data&&d.layout){ if(firstMap){ Plotly.newPlot(el,d.data,d.layout,{responsive:true}); firstMap=false; }else{ Plotly.react(el,d.data,d.layout); } } }',
             "function updateMetadata(){ var sel=document.getElementById('bar-metric-select'); var el=document.getElementById('metric-info-box'); if(!sel||!el)return; var code=sel.options[sel.selectedIndex].value; var md=window.REPORT_METADATA; if(!md||!md[code]){el.innerHTML='';return;} var m=md[code]; var h=''; if(m.metric_name) h+='<h4 class=\"metric-info-title\">'+m.metric_name+'</h4>'; if(m.description) h+='<p><strong>Description:</strong> '+m.description+'</p>'; h+='<p><strong>Author:</strong> '+(m.author||'\\u2014')+'</p>'; if(m.source) h+='<p><strong>Source:</strong> <a href=\"'+m.source+'\" target=\"_blank\" rel=\"noopener noreferrer\">'+m.source+'</a></p>'; else h+='<p><strong>Source:</strong> \\u2014</p>'; if(m.period) h+='<p><strong>Time range:</strong> '+m.period+'</p>'; h+='<p><strong>Download date:</strong> '+(m.download_date||'\\u2014')+'</p>'; el.innerHTML=h; }",
             'function resetThresholdRadios(){ '
@@ -708,11 +782,11 @@ def build_country_cluster_report_context(
             'radios.forEach(function(r){r.checked=false;}); '
             'radios[0].checked=true; radios[0].dispatchEvent(new Event("change")); '
             '}); }',
-            'function onModeChange(){ currentMode=document.querySelector("input[name=data-mode]:checked").value; document.getElementById("bar-panel-latest").style.display=currentMode==="latest"?"block":"none"; document.getElementById("bar-panel-latest_year").style.display=currentMode==="latest_year"?"block":"none"; updateBar(); updateMap(); updateMetadata(); ["correlation","similarity"].forEach(function(s){ var p=document.getElementById("panel-"+s+"-latest"); var py=document.getElementById("panel-"+s+"-latest_year"); if(p) p.style.display=currentMode==="latest"?"block":"none"; if(py) py.style.display=currentMode==="latest_year"?"block":"none"; }); resetThresholdRadios(); var cd=getBarDiv(); if(cd) Plotly.Plots.resize(cd); }',
+            'function onModeChange(){ currentMode=document.querySelector("input[name=data-mode]:checked").value; allModes.forEach(function(m){ var el=document.getElementById("bar-panel-"+m); if(el) el.style.display=m===currentMode?"block":"none"; }); updateBar(); updateMap(); updateMetadata(); ["correlation","similarity"].forEach(function(s){ allModes.forEach(function(m){ var p=document.getElementById("panel-"+s+"-"+m); if(p) p.style.display=m===currentMode?"block":"none"; }); }); resetThresholdRadios(); var cd=getBarDiv(); if(cd) Plotly.Plots.resize(cd); }',
             'function onMetricChange(){ updateBar(); updateMap(); updateMetadata(); }',
             'document.getElementById("bar-metric-select")&&document.getElementById("bar-metric-select").addEventListener("change",onMetricChange);',
             'document.querySelectorAll("input[name=data-mode]").forEach(function(r){ r.addEventListener("change",onModeChange); });',
-            'document.addEventListener("DOMContentLoaded",function(){ updateMap(); updateMetadata(); var cd=getBarDiv(); if(cd) Plotly.Plots.resize(cd); });',
+            'document.addEventListener("DOMContentLoaded",function(){ updateBar(); updateMap(); updateMetadata(); var cd=getBarDiv(); if(cd) Plotly.Plots.resize(cd); });',
             '</script>',
         ]
         parts.append("".join(script_parts))
@@ -728,10 +802,10 @@ def build_country_cluster_report_context(
     maps_html = ""
 
     def _build_sections_for_kind(kind: str, add_section_ids: bool = True, include_title: bool = True) -> tuple[str, str]:
-        """Build correlation and similarity section HTML for a given mode (latest or latest_year).
-        add_section_ids: when False, outer wrap provides ids (used when has_year_mode).
+        """Build correlation and similarity section HTML for a given mode (latest, latest_year, or latest_full_year).
+        add_section_ids: when False, outer wrap provides ids (used when has_multiple_modes).
         include_title: when False, omit h2 from inner content to avoid duplicate titles."""
-        df_cc = df_countries_year_clustered if kind == "latest_year" else df_countries_clustered
+        df_cc = _mode_info[kind]["df_cc"]
         _cluster_cols = [c for c in df_cc.columns if c.startswith("cluster_")]
         _corr_mat = _get(corr_mat, kind)
         _df_corr_nr = _get(df_corr_nonredundant, kind)
@@ -824,9 +898,9 @@ def build_country_cluster_report_context(
         _table_title_ari = "Metric groups kept (ARI ≥ threshold)"
         _table_title_nmi = "Metric groups kept (NMI ≥ threshold)"
 
-        _ari_id = "similarity-ari" if kind == "latest" else f"similarity-ari-{kind}"
-        _nmi_id = "similarity-nmi" if kind == "latest" else f"similarity-nmi-{kind}"
-        _sim_attrs = 'id="similarity-section" ' if add_section_ids and kind == "latest" else ""
+        _ari_id = "similarity-ari" if add_section_ids else f"similarity-ari-{kind}"
+        _nmi_id = "similarity-nmi" if add_section_ids else f"similarity-nmi-{kind}"
+        _sim_attrs = 'id="similarity-section" ' if add_section_ids else ""
         _sim_h2 = '<h2>Clusters similarity</h2>' if include_title else ''
         sim_html = (
             f'<section {_sim_attrs}class="similarity-panel-content">'
@@ -888,39 +962,47 @@ def build_country_cluster_report_context(
 
         return corr_html, sim_html
 
-    # Build sections for both modes when we have both
-    if has_year_mode:
-        corr_latest, sim_latest = _build_sections_for_kind("latest", add_section_ids=False, include_title=False)
-        corr_year, sim_year = _build_sections_for_kind("latest_year", add_section_ids=False, include_title=False)
+    # Build sections for all active modes
+    _active_mode_keys = list(_mode_info.keys())
+
+    if len(_active_mode_keys) > 1:
+        _default_mode_key = _active_mode_keys[0]
+
+        corr_panels = []
+        sim_panels = []
+        for _mk in _active_mode_keys:
+            corr_k, sim_k = _build_sections_for_kind(_mk, add_section_ids=False, include_title=False)
+            display = "block" if _mk == _default_mode_key else "none"
+            corr_panels.append(f'<div id="panel-correlation-{_mk}" class="mode-panel" style="display:{display}">{corr_k}</div>')
+            sim_panels.append(f'<div id="panel-similarity-{_mk}" class="mode-panel" style="display:{display}">{sim_k}</div>')
         correlation_section_html = (
             '<section id="correlation-section"><h2>Index correlation</h2>'
-            f'<div id="panel-correlation-latest" class="mode-panel" style="display:none">{corr_latest}</div>'
-            f'<div id="panel-correlation-latest_year" class="mode-panel">{corr_year}</div>'
-            '</section>'
+            + "".join(corr_panels)
+            + '</section>'
         )
         similarity_html = (
             '<section id="similarity-section"><h2>Clusters similarity</h2>'
-            f'<div id="panel-similarity-latest" class="mode-panel" style="display:none">{sim_latest}</div>'
-            f'<div id="panel-similarity-latest_year" class="mode-panel">{sim_year}</div>'
-            '</section>'
+            + "".join(sim_panels)
+            + '</section>'
         )
+    elif _active_mode_keys:
+        corr_single, sim_single = _build_sections_for_kind(_active_mode_keys[0], add_section_ids=True)
+        correlation_section_html = corr_single
+        similarity_html = sim_single
     else:
-        corr_latest, sim_latest = _build_sections_for_kind("latest", add_section_ids=True)
-        correlation_section_html = corr_latest
-        similarity_html = sim_latest
+        correlation_section_html = ""
+        similarity_html = ""
 
-    # Additional clusters section (membership vectors + similarity matrices)
     additional_clusters_html = _build_additional_clusters_section(
-        df_countries_clustered, get_membership_vectors(), get_similarity_matrices(),
+        _base_cc, get_membership_vectors(), get_similarity_matrices(),
     )
 
     # Data section
     _report_dir = Path(report_path).parent.parent.resolve()
-    if data_files is None:
-        data_files = []
-    if zip_data_files and data_files:
+
+    def _zip_files(files: list[tuple[str, Path | str]]) -> list[tuple[str, Path]]:
         zipped: list[tuple[str, Path]] = []
-        for name, full_path in data_files:
+        for name, full_path in files:
             fp = Path(full_path)
             if fp.exists():
                 zip_name = f"{name}.zip"
@@ -928,24 +1010,48 @@ def build_country_cluster_report_context(
                 with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
                     zf.write(fp, arcname=name)
                 zipped.append((zip_name, zip_path))
-        data_files = zipped
-    _data_rows = []
-    for name, full_path in data_files:
-        full_path = Path(full_path)
-        try:
-            rel = full_path.relative_to(_report_dir)
-        except ValueError:
-            rel = name
-        size_str = _fmt_size(full_path)
-        _data_rows.append(
-            f'<tr><td><a href="{rel}">{name}</a></td><td>{size_str}</td>'
-            f'<td><a href="{rel}" download class="download-btn">Download</a></td></tr>'
+        return zipped
+
+    def _files_to_rows(files: list[tuple[str, Path | str]]) -> str:
+        rows = []
+        for name, full_path in files:
+            full_path = Path(full_path)
+            try:
+                rel = full_path.relative_to(_report_dir)
+            except ValueError:
+                rel = name
+            size_str = _fmt_size(full_path)
+            rows.append(
+                f'<tr><td><a href="{rel}">{html_module.escape(str(name))}</a></td><td>{size_str}</td>'
+                f'<td><a href="{rel}" download class="download-btn">Download</a></td></tr>'
+            )
+        return "".join(rows)
+
+    _data_groups: list[tuple[str, list[tuple[str, Path | str]]]] = []
+    if common_files:
+        _data_groups.append(("Common", list(common_files)))
+    for _mk, _mi in _mode_info.items():
+        _files = _mi.get("files", [])
+        if _files:
+            _data_groups.append((_mi["label"], list(_files)))
+
+    if zip_data_files:
+        _data_groups = [(label, _zip_files(files)) for label, files in _data_groups]
+    group_parts = []
+    for label, files in _data_groups:
+        if not files:
+            continue
+        label_esc = html_module.escape(label)
+        group_parts.append(
+            f'<h3>{label_esc}</h3>'
+            '<table class="data-files-table"><thead><tr><th>File</th><th>Size</th><th></th></tr></thead><tbody>'
+            + _files_to_rows(files)
+            + "</tbody></table>"
         )
     data_section_html = (
         '<section id="data-section"><h2>Data</h2>'
-        '<table class="data-files-table"><thead><tr><th>File</th><th>Size</th><th></th></tr></thead><tbody>'
-        + "".join(_data_rows)
-        + "</tbody></table></section>"
+        + "".join(group_parts)
+        + "</section>"
     )
 
     return {

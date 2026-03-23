@@ -25,7 +25,7 @@ from .redundancy import (
     kept_and_dropped_direct,
     redundant_pairs_and_dfs,
 )
-from .schema import STANDARD_COLUMNS
+from .schema import MODE_LATEST_FULL_YEAR_PER_COUNTRY, STANDARD_COLUMNS
 
 __all__ = [
     "CountryIndices",
@@ -39,6 +39,7 @@ __all__ = [
     "correlation_redundant_pairs_df",
     "kept_and_dropped_direct",
     "redundant_pairs_and_dfs",
+    "MODE_LATEST_FULL_YEAR_PER_COUNTRY",
     "STANDARD_COLUMNS",
     "resolve",
     "ResolvedCountry",
