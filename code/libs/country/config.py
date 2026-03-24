@@ -120,6 +120,18 @@ COUNTRY_INDICES = [
         "drop_if_code_empty": True,
         "description": "UNDP composite: health (life expectancy), education (schooling), GNI per capita. Scale 0–1; higher = higher human development.",
     },
+    {
+        "name": "trust_in_others",
+        "path": "our_world_in_data/self-reported-trust-attitudes/*.csv",
+        "parser": "csv",
+        "format": "long",
+        "columns": {"country": "Entity", "code": "Code", "year": "Year", "value": "Trust in others"},
+        "index_name": "Trust in Others (OWID)",
+        "index_code_prefix": "owid",
+        "code": "trust_in_others",
+        "drop_if_code_empty": True,
+        "description": "World Values Survey: share of respondents agreeing 'most people can be trusted' (%). Higher = more interpersonal trust.",
+    },
 
     # ----- Press freedom (semicolon CSV, Score 2025, Country_EN, Year) -----
     {

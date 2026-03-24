@@ -30,6 +30,7 @@ INDEX_CODE_TO_README_SECTION: dict[str, str] = {
     "eiu_democracy_index": "Democracy Index",
     "owid_rule_of_law": "Rule of law index (OWD)",
     "owid_human_development_index": "Human Development Index",
+    "owid_trust_in_others": "Trust in Others",
     # 4 Datahub
     "datahub_press_freedom": "Press Freedom Index",
     "datahub_tindex_facto": "Transparency Index",
