@@ -232,6 +232,8 @@ results/models/*
 !results/models/.gitkeep
 !results/**/README.md
 results/countries/*.csv
+results/countries/*.zip
+results/countries/*.parquet
 
 # Allow small result files like CSVs and small PNGs if needed - uncomment below
 # !results/**/*.csv

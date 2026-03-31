@@ -26,11 +26,22 @@ INDEX_CODE_TO_README_SECTION: dict[str, str] = {
     # 2 Similarity matrices
     "country_food_similarity_matrix": 'Country Food Similarity Index "Distance" Matrix',
     "country_similarity_matrix": 'Country Similarity Index "Distance" Matrix',
-    # 3 OWD / EIU
+    # 15 OWD / EIU
     "eiu_democracy_index": "Democracy Index",
     "owid_rule_of_law": "Rule of law index (OWD)",
     "owid_human_development_index": "Human Development Index",
     "owid_trust_in_others": "Trust in Others",
+    "owid_academic_freedom_index": "Academic Freedom Index",
+    "owid_democratic_culture_index": "Democratic Culture Index",
+    "owid_egalitarian_democracy_index": "Egalitarian Democracy Index",
+    "owid_equal_access_to_power_index": "Equal Access to Power Index",
+    "owid_female_male_lfp_ratio": "Ratio of Female to Male Labor Force Participation",
+    "owid_political_centralization_index": "Centralization of Political Power Index",
+    "owid_labor_productivity_per_hour": "Labor Productivity per Hour",
+    "owid_annual_working_hours": "Annual Working Hours per Worker",
+    "owid_gender_development_index": "Gender Development Index",
+    "owid_inequality_adjusted_hdi": "Inequality-adjusted Human Development Index",
+    "owid_citizen_support_for_democracy": "Citizen Support for Democracy",
     # 4 Datahub
     "datahub_press_freedom": "Press Freedom Index",
     "datahub_tindex_facto": "Transparency Index",
@@ -113,6 +124,9 @@ INDEX_CODE_TO_README_SECTION: dict[str, str] = {
     # 2 World Bank
     "wb_gini_index": "Gini index",
     "wb_rd_expenditure_pct_gdp": "Research and development expenditure (% of GDP)",
+    # 2 WVS/EVS Inglehart-Welzel
+    "wvs_survival_vs_selfexpression": "Inglehart-Welzel World Cultural Map (WVS Wave 7)",
+    "wvs_traditional_vs_secular": "Inglehart-Welzel World Cultural Map (WVS Wave 7)",
 }
 
 # Prefix-based fallback: index_codes starting with these prefixes map to the given README section.

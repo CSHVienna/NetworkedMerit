@@ -132,6 +132,138 @@ COUNTRY_INDICES = [
         "drop_if_code_empty": True,
         "description": "World Values Survey: share of respondents agreeing 'most people can be trusted' (%). Higher = more interpersonal trust.",
     },
+    {
+        "name": "academic_freedom_index",
+        "path": "our_world_in_data/academic-freedom-index/*.csv",
+        "parser": "csv",
+        "format": "long",
+        "columns": {"country": "Entity", "code": "Code", "year": "Year", "value": "Academic Freedom Index"},
+        "index_name": "Academic Freedom Index (OWID)",
+        "index_code_prefix": "owid",
+        "code": "academic_freedom_index",
+        "drop_if_code_empty": True,
+        "description": "V-Dem expert index 0–1: extent to which academics can research, teach, publish, and express opinions without interference, and universities exercise institutional autonomy. Higher = more free.",
+    },
+    {
+        "name": "democratic_culture_index",
+        "path": "our_world_in_data/democratic-culture-index-eiu/*.csv",
+        "parser": "csv",
+        "format": "long",
+        "columns": {"country": "Entity", "code": "Code", "year": "Year", "value": "Democratic Culture Index"},
+        "index_name": "Democratic Culture Index (OWID)",
+        "index_code_prefix": "owid",
+        "code": "democratic_culture_index",
+        "drop_if_code_empty": True,
+        "description": "EIU expert index 0–10: extent to which citizens prefer democracy over other political systems. Higher = stronger preference for democracy.",
+    },
+    {
+        "name": "egalitarian_democracy_index",
+        "path": "our_world_in_data/egalitarian-democracy-index-vdem/*.csv",
+        "parser": "csv",
+        "format": "long",
+        "columns": {"country": "Entity", "code": "Code", "year": "Year", "value": "Egalitarian Democracy Index"},
+        "index_name": "Egalitarian Democracy Index (OWID)",
+        "index_code_prefix": "owid",
+        "code": "egalitarian_democracy_index",
+        "drop_if_code_empty": True,
+        "description": "V-Dem expert index 0–1: extent of suffrage, electoral freedom, freedoms of association and expression, and equal protection of rights, access to power, and distribution of resources. Higher = more democratic.",
+    },
+    {
+        "name": "equal_access_to_power_index",
+        "path": "our_world_in_data/equal-access-to-power-index/*.csv",
+        "parser": "csv",
+        "format": "long",
+        "columns": {"country": "Entity", "code": "Code", "year": "Year", "value": "Equal Access to Power Index"},
+        "index_name": "Equal Access to Power Index (OWID)",
+        "index_code_prefix": "owid",
+        "code": "equal_access_to_power_index",
+        "drop_if_code_empty": True,
+        "description": "V-Dem expert index 0–1: extent to which all social groups can influence and participate in policy-making, across socioeconomic position, social group, and gender. Higher = more equal access.",
+    },
+    {
+        "name": "female_male_lfp_ratio",
+        "path": "our_world_in_data/ratio-of-female-to-male-labor-force-participation-rates-ilo-wdi/*.csv",
+        "parser": "csv",
+        "format": "long",
+        "columns": {"country": "Entity", "code": "Code", "year": "Year", "value": "Ratio of female to male labor force participation rate"},
+        "index_name": "Ratio of Female to Male Labor Force Participation (OWID)",
+        "index_code_prefix": "owid",
+        "code": "female_male_lfp_ratio",
+        "drop_if_code_empty": True,
+        "description": "ILO modelled estimate: female labor force participation rate divided by male rate (%), for working-age population (15+). Higher = more gender equality in labor participation.",
+    },
+    {
+        "name": "political_centralization_index",
+        "path": "our_world_in_data/political-centralization-index/*.csv",
+        "parser": "csv",
+        "format": "long",
+        "columns": {"country": "Entity", "code": "Code", "year": "Year", "value": "Centralization of Political Power Index"},
+        "index_name": "Centralization of Political Power Index (OWID)",
+        "index_code_prefix": "owid",
+        "code": "political_centralization_index",
+        "drop_if_code_empty": True,
+        "description": "V-Dem presidentialism index 0–1: extent to which the executive is unconstrained by legislature, judiciary, electoral management body, and other oversight bodies. Higher = more centralized power.",
+    },
+    {
+        "name": "labor_productivity_per_hour",
+        "path": "our_world_in_data/labor-productivity-per-hour-pennworldtable/*.csv",
+        "parser": "csv",
+        "format": "long",
+        "columns": {"country": "Entity", "code": "Code", "year": "Year", "value": "Productivity: output per hour worked"},
+        "index_name": "Labor Productivity per Hour (OWID)",
+        "index_code_prefix": "owid",
+        "code": "labor_productivity_per_hour",
+        "drop_if_code_empty": True,
+        "description": "Penn World Table: GDP divided by total hours worked, adjusted for inflation and PPP. Expressed in international-$ at 2021 prices per hour. Higher = more productive.",
+    },
+    {
+        "name": "annual_working_hours",
+        "path": "our_world_in_data/annual-working-hours-per-worker/*.csv",
+        "parser": "csv",
+        "format": "long",
+        "columns": {"country": "Entity", "code": "Code", "year": "Year", "value": "Working hours per worker"},
+        "index_name": "Annual Working Hours per Worker (OWID)",
+        "index_code_prefix": "owid",
+        "code": "annual_working_hours",
+        "drop_if_code_empty": True,
+        "description": "Average annual hours worked per worker. Pre-1950: full-time production workers (Huberman–Minns); from 1950: all employees from national accounts (Penn World Table). Higher = more hours worked per year.",
+    },
+    {
+        "name": "gender_development_index",
+        "path": "our_world_in_data/gender-development-index/*.csv",
+        "parser": "csv",
+        "format": "long",
+        "columns": {"country": "Entity", "code": "Code", "year": "Year", "value": "Gender Development Index"},
+        "index_name": "Gender Development Index (OWID)",
+        "index_code_prefix": "owid",
+        "code": "gender_development_index",
+        "drop_if_code_empty": True,
+        "description": "UNDP ratio of female to male HDI: measures gender inequalities in health, education, and living standards. Values near 1 = gender parity; below 1 = male advantage; above 1 = female advantage.",
+    },
+    {
+        "name": "inequality_adjusted_hdi",
+        "path": "our_world_in_data/inequality-adjusted-human-development-index/*.csv",
+        "parser": "csv",
+        "format": "long",
+        "columns": {"country": "Entity", "code": "Code", "year": "Year", "value": "Inequality-adjusted Human Development Index"},
+        "index_name": "Inequality-adjusted Human Development Index (OWID)",
+        "index_code_prefix": "owid",
+        "code": "inequality_adjusted_hdi",
+        "drop_if_code_empty": True,
+        "description": "UNDP HDI adjusted for inequality in health, education, and income. Scale 0–1; higher = more equal and developed. The gap between HDI and IHDI reflects the cost of inequality.",
+    },
+    {
+        "name": "citizen_support_for_democracy",
+        "path": "our_world_in_data/citizen-support-for-democracy/*.csv",
+        "parser": "csv",
+        "format": "long",
+        "columns": {"country": "Entity", "code": "Code", "year": "Year", "value": "Citizen support for democracy"},
+        "index_name": "Citizen Support for Democracy (OWID)",
+        "index_code_prefix": "owid",
+        "code": "citizen_support_for_democracy",
+        "drop_if_code_empty": True,
+        "description": "Claassen (2022) survey-based index: average extent to which citizens support democratic systems and reject autocratic alternatives, from 1,000+ nationally-representative surveys. Positive scores = above-average support.",
+    },
 
     # ----- Press freedom (semicolon CSV, Score 2025, Country_EN, Year) -----
     {
@@ -366,6 +498,22 @@ COUNTRY_INDICES = [
         "description": "Gross domestic expenditures on R&D as % of GDP, covering business, government, higher education, and non-profit sectors.",
     },
 
+    # ----- WVS/EVS: Inglehart-Welzel World Cultural Map (wide, 2 value columns) -----
+    {
+        "name": "inglehart_welzel",
+        "path": "wvs_evs/inglehart_welzel_map_wvs7.csv",
+        "parser": "csv",
+        "format": "wide",
+        "columns": {"country": "country_name", "code": "iso3"},
+        "index_code_prefix": "wvs",
+        "value_columns": [
+            {"col": "survival_vs_selfexpression", "index_name": "Survival vs. Self-Expression Values", "code": "survival_vs_selfexpression", "description": "WVS Wave 7 X-axis: negative = Survival values (economic/physical security, conformity), positive = Self-Expression values (autonomy, well-being, tolerance). Range approx. −2.5 to +3.5."},
+            {"col": "traditional_vs_secular", "index_name": "Traditional vs. Secular-Rational Values", "code": "traditional_vs_secular", "description": "WVS Wave 7 Y-axis: negative = Traditional values (religion, authority, national pride), positive = Secular-Rational values (rational/bureaucratic authority, post-materialist norms). Range approx. −2.5 to +2.0."},
+        ],
+        "year": 2023,
+        "description": "Inglehart-Welzel World Cultural Map coordinates from WVS Wave 7 (2017–2022) and EVS Wave 5 (2017–2022). Two dimensions capturing cultural variation across societies.",
+    },
+
     # ----- World Bank: Gini index -----
     {
         "name": "gini_index",
@@ -388,9 +536,10 @@ COUNTRY_INDICES = [
 
 
 SOURCE_GROUPS: dict[str, tuple[str, str]] = {
-    "our_world_in_data": (
-        "Our World in Data",
-        "Global development and democracy indices (EIU, V-Dem via OWID).",
+    
+    "cultural_index": (
+        "Hofstede Insights",
+        "Cultural dimensions (Power Distance, Individualism, etc.).",
     ),
     "corruption_data": (
         "Corruption Data Hub",
@@ -400,10 +549,6 @@ SOURCE_GROUPS: dict[str, tuple[str, str]] = {
         "Jeff M. Jones",
         "Country indices on conservatism and population diversity.",
     ),
-    "cultural_index": (
-        "Hofstede Insights",
-        "Cultural dimensions (Power Distance, Individualism, etc.).",
-    ),
     "numbeo": (
         "Numbeo",
         "User-contributed quality of life and cost-of-living indices.",
@@ -411,6 +556,10 @@ SOURCE_GROUPS: dict[str, tuple[str, str]] = {
     "WJP_rule_of_law_index": (
         "World Justice Project",
         "Rule of law index and factor scores.",
+    ),
+    "wvs_evs": (
+        "World Values Survey / European Values Study",
+        "Inglehart-Welzel World Cultural Map coordinates and cultural clusters (WVS Wave 7, 2023).",
     ),
     "GLOBE": (
         "GLOBE",
@@ -420,6 +569,11 @@ SOURCE_GROUPS: dict[str, tuple[str, str]] = {
         "World Bank",
         "Human Capital Index Plus and development indicators.",
     ),
+    "our_world_in_data": (
+        "Our World in Data",
+        "Global development and democracy indices (EIU, V-Dem via OWID).",
+    ),
+    
 }
 """Maps first path directory of each COUNTRY_INDICES entry to (display label, description).
 Insertion order controls the display order in the HTML report."""
@@ -457,6 +611,14 @@ MEMBERSHIP_VECTORS: list[dict[str, Any]] = [
         "columns": {"country_code": "Country Code"},
         "cluster_col": "IncomeGroup",
         "description": "Cluster of countries based on the Income Group from the World Bank (from the metadata of the research and development expenditure).",
+    },
+    {
+        "name": "inglehart_welzel_cluster",
+        "path": "wvs_evs/inglehart_welzel_map_wvs7.csv",
+        "parser": "csv",
+        "columns": {"country": "country_name", "code": "iso3"},
+        "cluster_col": "cluster",
+        "description": "Cultural zone cluster from the Inglehart-Welzel World Cultural Map (WVS Wave 7, 2023).",
     },
 ]
 
