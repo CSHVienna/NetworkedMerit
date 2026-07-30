@@ -3,14 +3,16 @@
 `plot_ame` draws one subplot per `subplot_col` value (e.g. each cultural
 `index_name`). Within each subplot it plots one line per
 (group, intensity) combination: the *group* (`facet_label`) sets the color,
-the *intensity* (`contrast_label`) sets the shade -- "emphasis" contrasts
-(much more / worked / same / graduated / lives / referred) are drawn dark,
-the rest light. A 95% CI band is shaded between `conf_low_col`/`conf_high_col`.
+the *intensity* (`contrast_label`) sets the shade -- "positive" contrasts
+(much more / worked / same / graduated / lives / referred) are drawn opaque,
+"negative" ones (not / does not / different) faded. A 95% CI band is shaded
+between `conf_low_col`/`conf_high_col`.
 
 Almost everything is an argument: which columns define the groups, the x/y
 axes, the confidence interval, plus rename mappings, figure size, and whether
-to show all / only dark / only light lines. The legend sits to the right of
-the figure, grouped by facet with one entry per contrast.
+to show all / only positive / only negative contrasts (`values_to_show`). The
+legend sits to the right of the figure, grouped by facet with one entry per
+contrast.
 """
 
 from __future__ import annotations
@@ -30,22 +32,48 @@ _DEFAULT_PALETTE = [
     "#17BECF", "#7F7F7F", "#BCBD22", "#9467BD",
 ]
 
-# Substrings that mark an "emphasis" (dark) contrast.
-_EMPHASIS_KEYWORDS = (
+# Substrings that mark a "positive" contrast (the signal is present / stronger).
+_POSITIVE_KEYWORDS = (
     "much more", "worked with", "same gender",
     "graduated", "lives in", "referred by",
 )
-# Prefixes that force a contrast to be treated as light, even if it happens
-# to contain an emphasis keyword (e.g. "Does not live in same country").
-_NEGATION_PREFIXES = ("not ", "does not", "different")
+# Prefixes that force a contrast to be treated as negative, even if it happens
+# to contain a positive keyword (e.g. "Does not live in same country").
+_NEGATIVE_PREFIXES = ("not ", "does not", "different")
 
 
-def is_emphasis(label: str) -> bool:
-    """Default rule deciding whether a contrast label is a "dark" line."""
+def is_positive_contrast(label: str) -> bool:
+    """Default rule deciding whether a contrast label is a "positive" one."""
     s = str(label).strip().lower()
-    if s.startswith(_NEGATION_PREFIXES):
+    if s.startswith(_NEGATIVE_PREFIXES):
         return False
-    return any(kw in s for kw in _EMPHASIS_KEYWORDS)
+    return any(kw in s for kw in _POSITIVE_KEYWORDS)
+
+
+# Ordered prefixes -> ID suffix, for signals measured on a 4-level scale
+# ("Much more citations" ... "Much less citations"). Checked before the
+# positive/negative keyword rule, which only knows two levels.
+_LEVEL_SUFFIXES = (
+    ("much more", "++"),
+    ("much less", "--"),
+    ("more", "+"),
+    ("less", "-"),
+)
+
+
+def contrast_suffix(label: str) -> str:
+    """Sign suffix appended to a group ID so every drawn line is identifiable.
+
+    Two-level signals get ``+`` / ``-`` (e.g. R1+ "Referred by someone trusted",
+    R1- "Not referred by someone trusted"); four-level ones get
+    ``++ / + / - / --`` (A1++ "Much more citations", A1+ "More citations",
+    A1- "Less citations", A1-- "Much less citations").
+    """
+    s = str(label).strip().lower()
+    for prefix, suffix in _LEVEL_SUFFIXES:
+        if s.startswith(prefix):
+            return suffix
+    return "+" if is_positive_contrast(label) else "-"
 
 
 def _resolve(mapping, key):
@@ -66,13 +94,14 @@ def plot_ame(
     group_col="facet_label",
     intensity_col="contrast_label",
     # which lines to draw
-    show="all",                 # "all" | "dark" | "light"
-    emphasis_labels=None,       # iterable of intensity values that are "dark";
-                                # if None, `is_emphasis` is used
+    values_to_show="all",                 # "all" | "positive" | "negative"
+    positive_labels=None,       # iterable of intensity values that count as
+                                # "positive"; if None, `is_positive_contrast`
+                                # is used
     significance_col=None,      # optional bool column; when given it (not the
-                                # emphasis keywords) decides dark/faded: rows
-                                # that are False are drawn faded and their ID
-                                # label is dimmed
+                                # positive/negative keywords) decides
+                                # opaque/faded: rows that are False are drawn
+                                # faded and their ID label is dimmed
     # styling
     palette=None,               # dict {group_value: color} or list of colors
     supergroups=None,           # {supergroup_label: [group_value, ...]} -> all
@@ -89,8 +118,8 @@ def plot_ame(
     id_fontsize=12.5,
     id_faded_alpha=0.2,         # alpha of the ID label for non-significant
                                 # (faded) groups when `significance_col` is used
-    dark_alpha=1.0,
-    light_alpha=0.35,
+    positive_alpha=1.0,
+    negative_alpha=0.35,
     linewidth=2.0,
     show_ci=True,
     ci_alpha=0.15,
@@ -131,31 +160,33 @@ def plot_ame(
     legend_fs = 14 * font_scale
     id_fs = id_fontsize * font_scale
 
-    # --- decide which contrasts count as "dark" ---------------------------
-    if emphasis_labels is not None:
-        emphasis_set = set(emphasis_labels)
-        dark_mask = df[intensity_col].isin(emphasis_set)
+    # --- decide which contrasts count as "positive" -----------------------
+    if positive_labels is not None:
+        positive_set = set(positive_labels)
+        positive_mask = df[intensity_col].isin(positive_set)
     else:
-        dark_mask = df[intensity_col].map(is_emphasis)
-    df["_is_dark"] = dark_mask
+        positive_mask = df[intensity_col].map(is_positive_contrast)
+    df["_is_positive"] = positive_mask
 
-    # Significance is independent of the dark/light emphasis distinction: it
-    # never affects `show`, it only fades non-significant lines and their ID
-    # labels. Absent a column, everything is treated as significant.
+    # Significance is independent of the positive/negative distinction: it
+    # never affects `values_to_show`, it only fades non-significant lines and
+    # their ID labels. Absent a column, everything is treated as significant.
     if significance_col is not None:
         df["_sig"] = df[significance_col].astype(bool)
     else:
         df["_sig"] = True
 
-    if show == "dark":
-        df = df[df["_is_dark"]]
-    elif show == "light":
-        df = df[~df["_is_dark"]]
-    elif show != "all":
-        raise ValueError("show must be one of 'all', 'dark', 'light'")
+    if values_to_show == "positive":
+        df = df[df["_is_positive"]]
+    elif values_to_show == "negative":
+        df = df[~df["_is_positive"]]
+    elif values_to_show != "all":
+        raise ValueError(
+            "values_to_show must be one of 'all', 'positive', 'negative'"
+        )
 
     if df.empty:
-        raise ValueError("No rows to plot after applying `show` filter.")
+        raise ValueError("No rows to plot after applying `values_to_show` filter.")
 
     # --- ordering of subplots and color groups ----------------------------
     if subplot_order is None:
@@ -184,6 +215,27 @@ def plot_ame(
     id_of = _build_group_ids(group_ids, supergroups, supergroup_id_prefix,
                              group_order)
 
+    # --- one ID per drawn line -------------------------------------------
+    # A group whose contrasts all collapse to a single drawn line keeps its bare
+    # ID (R1). As soon as more than one line of the same group is drawn -- which
+    # is always the case for `values_to_show="all"` -- every line gets a signed
+    # ID (R1+/R1-, or A1++/A1+/A1-/A1--) so no line is left unlabelled.
+    contrasts_of = {}                   # group -> contrasts drawn, in data order
+    positive_of = {}                    # (group, contrast) -> is it a positive one
+    for (grp, contrast), g in df.groupby([group_col, intensity_col], sort=False):
+        contrasts_of.setdefault(grp, []).append(contrast)
+        positive_of[(grp, contrast)] = bool(g["_is_positive"].iloc[0])
+    line_id_of = {}                     # (group, contrast) -> ID shown on the line
+    for grp, contrasts in contrasts_of.items():
+        base = id_of.get(grp)
+        if not base:
+            continue
+        signed = len(contrasts) > 1
+        for contrast in contrasts:
+            line_id_of[(grp, contrast)] = (
+                base + contrast_suffix(contrast) if signed else base
+            )
+
     # --- figure / axes grid ----------------------------------------------
     n = len(subplot_order)
     ncols = ncols or n
@@ -199,8 +251,8 @@ def plot_ame(
         axes_by_subplot[sp] = ax
         sub = df[df[subplot_col] == sp]
 
-        # candidate anchor point for each group's ID label.
-        anchors = {}  # group -> (x, y, color, is_sig, rank)
+        # candidate anchor point for each ID label.
+        anchors = {}  # line ID -> (x, y, color, is_sig, rank)
 
         # one line per (group, intensity)
         for (grp, intensity), g in sub.groupby(
@@ -208,35 +260,37 @@ def plot_ame(
         ):
             if sort_x:
                 g = g.sort_values(x_col)
-            is_dark = bool(g["_is_dark"].iloc[0])
+            is_positive = bool(g["_is_positive"].iloc[0])
             is_sig = bool(g["_sig"].iloc[0])
             color = color_of.get(grp, "0.5")
-            alpha = dark_alpha if is_dark else light_alpha
+            alpha = positive_alpha if is_positive else negative_alpha
             if not is_sig:                       # fade non-significant lines
                 alpha *= id_faded_alpha
 
-            # remember an anchor for this group's ID (end or start of line).
-            # Prefer a significant line, then an emphasis (dark) line, then the
-            # most extreme point -- so the label attaches to the strongest
-            # signal the group actually has.
-            if line_ids and id_of.get(grp):
+            # remember an anchor for this line's ID (end or start of line).
+            # IDs shared by several lines (a group drawn as one label) prefer a
+            # significant line, then a positive one, then the most extreme point
+            # -- so the label attaches to the strongest signal it stands for.
+            line_id = line_id_of.get((grp, intensity))
+            if line_ids and line_id:
                 row = g.iloc[-1] if line_id_pos == "end" else g.iloc[0]
-                rank = (is_sig, is_dark, abs(row[y_col]))
-                prev = anchors.get(grp)
+                rank = (is_sig, is_positive, abs(row[y_col]))
+                prev = anchors.get(line_id)
                 if prev is None or rank > prev[4]:
-                    anchors[grp] = (row[x_col], row[y_col], color, is_sig, rank)
+                    anchors[line_id] = (row[x_col], row[y_col], color, is_sig,
+                                        rank)
 
             ax.plot(
                 g[x_col], g[y_col],
                 color=color, alpha=alpha, linewidth=linewidth,
                 linestyle=linestyle_of.get(grp, "-"),
-                zorder=(3 if is_dark else 2) - (0 if is_sig else 1.5),
+                zorder=(3 if is_positive else 2) - (0 if is_sig else 1.5),
             )
             if show_ci and conf_low_col in g and conf_high_col in g:
                 ax.fill_between(
                     g[x_col], g[conf_low_col], g[conf_high_col],
                     color=color,
-                    alpha=ci_alpha * (1.0 if is_dark else 0.6)
+                    alpha=ci_alpha * (1.0 if is_positive else 0.6)
                     * (1.0 if is_sig else id_faded_alpha),
                     linewidth=0, zorder=1,
                 )
@@ -257,8 +311,7 @@ def plot_ame(
         ax.spines["right"].set_visible(False)
 
         if line_ids and anchors:
-            _annotate_line_ids(ax, anchors, id_of, line_id_pos, id_fs,
-                               id_faded_alpha)
+            _annotate_line_ids(ax, anchors, line_id_pos, id_fs, id_faded_alpha)
 
     # only the first column gets the y label
     for r in range(nrows):
@@ -272,6 +325,14 @@ def plot_ame(
         raise ValueError("legend_loc must be 'right' or 'top'")
     horizontal = legend_loc == "top"
 
+    # everything the legend needs to spell out the contrasts of a group that is
+    # drawn as more than one line (see `line_id_of` above).
+    line_legend = dict(
+        contrasts_of=contrasts_of, line_id_of=line_id_of,
+        positive_of=positive_of, intensity_labels=intensity_labels,
+        positive_alpha=positive_alpha, negative_alpha=negative_alpha,
+    )
+
     legend_ncol = 1
     if supergroups is not None:
         if horizontal:
@@ -279,22 +340,24 @@ def plot_ame(
             legend_handles, legend_texts, legend_ncol = (
                 _build_supergroup_legend_columns(
                     supergroups, color_of, linestyle_of, group_labels, id_of,
+                    line_legend,
                 )
             )
         else:
             # bold supergroup header (shared color), one entry per group/linestyle
             legend_handles, legend_texts = _build_supergroup_legend(
                 supergroups, color_of, linestyle_of, group_labels, id_of,
+                line_legend,
             )
     else:
-        # grouped by facet, sub-entries per contrast (dark/light by alpha)
+        # grouped by facet, sub-entries per contrast (positive/negative by alpha)
         legend_handles, legend_texts = _build_grouped_legend(
             df, group_order, group_col, intensity_col, color_of,
-            dark_alpha, light_alpha, group_labels, intensity_labels, show,
+            positive_alpha, negative_alpha, group_labels, intensity_labels, values_to_show,
         )
 
     if horizontal:
-        fig.legend(
+        leg = fig.legend(
             legend_handles, legend_texts,
             loc="upper center", bbox_to_anchor=(0.5, 1.0),
             ncol=legend_ncol, columnspacing=2.5,
@@ -305,11 +368,16 @@ def plot_ame(
             fontsize=legend_fs,
             title=legend_title,
         )
-        # reserve the top ~22% of the figure for the horizontal legend so it
-        # never overlaps the subplot titles.
-        fig.tight_layout(rect=(0, 0, 1, 0.78))
+        # Grow the figure so the legend gets its own band above the subplots
+        # instead of eating into them: with `values_to_show="all"` each group
+        # expands into one row per contrast, so the legend is several times
+        # taller than the 4-5 rows of the positive-only figure. Measure the
+        # rendered legend rather than guessing from the row count.
+        band = _rendered_height_inches(fig, leg) + 0.25
+        fig.set_figheight(figsize[1] + band)
+        fig.tight_layout(rect=(0, 0, 1, 1 - band / (figsize[1] + band)))
     else:
-        fig.legend(
+        leg = fig.legend(
             legend_handles, legend_texts,
             loc="center left", bbox_to_anchor=(0.84, 0.5),
             frameon=False,
@@ -319,6 +387,11 @@ def plot_ame(
             fontsize=legend_fs,
             title=legend_title,
         )
+        # a legend taller than the figure would be clipped: grow the figure to
+        # fit it (same reason as the horizontal case above).
+        needed = _rendered_height_inches(fig, leg) + 0.25
+        if needed > figsize[1]:
+            fig.set_figheight(needed)
         fig.tight_layout(rect=(0, 0, 0.83, 1))
     return fig, axes_by_subplot
 
@@ -343,23 +416,25 @@ def _build_group_ids(group_ids, supergroups, supergroup_id_prefix, group_order):
     return id_of
 
 
-def _annotate_line_ids(ax, anchors, id_of, pos, fontsize, faded_alpha=0.4):
-    """Place each group's ID at the start/end of its line, spreading labels
+def _annotate_line_ids(ax, anchors, pos, fontsize, faded_alpha=0.4):
+    """Place each line's ID at the start/end of its line, spreading labels
     vertically so they don't overlap and drawing a thin connector line.
 
-    Groups whose anchor is not significant get a dimmed label/connector at
-    ``faded_alpha``; significant groups stay fully opaque.
+    Lines whose anchor is not significant get a dimmed label/connector at
+    ``faded_alpha``; significant ones stay fully opaque.
     """
-    items = [(id_of[g], x, y, c, 1.0 if is_sig else faded_alpha)
-             for g, (x, y, c, is_sig, _rank) in anchors.items()
-             if id_of.get(g)]
+    items = [(line_id, x, y, c, 1.0 if is_sig else faded_alpha)
+             for line_id, (x, y, c, is_sig, _rank) in anchors.items()]
     if not items:
         return
     items.sort(key=lambda t: t[2])  # by y
 
     y0, y1 = ax.get_ylim()
     x0, x1 = ax.get_xlim()
-    min_gap = (y1 - y0) * 0.05
+    # 5% of the axis per label, but never more than fits: with every contrast
+    # drawn there can be ~20 labels on one panel, and a fixed gap would push the
+    # whole stack off the top.
+    min_gap = (y1 - y0) * min(0.05, 0.95 / max(len(items), 1))
     # push labels apart upward, then shift the block back into range
     disp = [items[0][2]]
     for _, _, y, _, _ in items[1:]:
@@ -410,10 +485,67 @@ def _derive_supergroup_styles(supergroups, supergroup_colors, linestyles,
     return color_of, linestyle_of, ordered
 
 
+def _rendered_height_inches(fig, artist):
+    """Height an already-created artist (here: a legend) occupies, in inches.
+
+    Requires a draw so the text has been laid out; falls back to 0 on backends
+    that cannot measure it.
+    """
+    try:
+        fig.canvas.draw()
+        return artist.get_window_extent().height / fig.dpi
+    except Exception:
+        return 0.0
+
+
+def _group_legend_rows(grp, color_of, linestyle_of, group_labels, id_of,
+                       line_legend, indent="   "):
+    """(handle, text) rows describing one group in a supergroup legend.
+
+    A group drawn as a single line stays a one-liner (``R1: Broker advantages``).
+    A group drawn as several lines -- always the case for
+    ``values_to_show="all"`` -- becomes its name followed by one row per
+    contrast, each carrying the signed ID actually printed on the line::
+
+        Broker advantages
+          R1+: Referred by someone trusted
+          R1-: Not referred by someone trusted
+    """
+    blank = Line2D([], [], linestyle="none")
+    color = color_of.get(grp, "0.5")
+    linestyle = linestyle_of.get(grp, "-")
+    label = str(_resolve(group_labels, grp))
+    contrasts = (line_legend or {}).get("contrasts_of", {}).get(grp, [])
+
+    if len(contrasts) <= 1:
+        handle = Line2D([], [], color=color, linestyle=linestyle, linewidth=2.5)
+        gid = id_of.get(grp)
+        return [(handle, f"{indent}{gid}: {label}" if gid
+                 else f"{indent}{label}")]
+
+    rows = [(blank, f"{indent}{label}")]
+    for contrast in contrasts:
+        is_positive = line_legend["positive_of"].get((grp, contrast), True)
+        rows.append((
+            Line2D(
+                [], [], color=color, linestyle=linestyle, linewidth=2.5,
+                alpha=(line_legend["positive_alpha"] if is_positive
+                       else line_legend["negative_alpha"]),
+            ),
+            "{}  {}: {}".format(
+                indent,
+                line_legend["line_id_of"].get((grp, contrast), ""),
+                _resolve(line_legend["intensity_labels"], contrast),
+            ),
+        ))
+    return rows
+
+
 def _build_supergroup_legend(supergroups, color_of, linestyle_of, group_labels,
-                             id_of=None):
+                             id_of=None, line_legend=None):
     """Bold supergroup header (its shared color) then one line per group,
-    distinguished by line style and prefixed with its ID."""
+    distinguished by line style and prefixed with its ID. Groups drawn as
+    several lines are expanded into one row per contrast."""
     id_of = id_of or {}
     handles, texts = [], []
     blank = Line2D([], [], linestyle="none")
@@ -424,18 +556,17 @@ def _build_supergroup_legend(supergroups, color_of, linestyle_of, group_labels,
         handles.append(blank)
         texts.append(r"$\bf{" + str(sg).replace(" ", r"\ ") + "}$")
         for grp in groups:
-            handles.append(Line2D(
-                [], [], color=color_of.get(grp, "0.5"),
-                linestyle=linestyle_of.get(grp, "-"), linewidth=2.5,
-            ))
-            gid = id_of.get(grp)
-            label = str(_resolve(group_labels, grp))
-            texts.append(f"   {gid}: {label}" if gid else "   " + label)
+            for handle, text in _group_legend_rows(
+                grp, color_of, linestyle_of, group_labels, id_of, line_legend,
+            ):
+                handles.append(handle)
+                texts.append(text)
     return handles, texts
 
 
 def _build_supergroup_legend_columns(supergroups, color_of, linestyle_of,
-                                     group_labels, id_of=None):
+                                     group_labels, id_of=None,
+                                     line_legend=None):
     """Like `_build_supergroup_legend`, but arranged so each supergroup becomes
     its own column of a horizontal (top-of-figure) legend.
 
@@ -451,13 +582,10 @@ def _build_supergroup_legend_columns(supergroups, color_of, linestyle_of,
     for sg, groups in supergroups.items():
         col = [(blank, r"$\bf{" + str(sg).replace(" ", r"\ ") + "}$")]
         for grp in groups:
-            handle = Line2D(
-                [], [], color=color_of.get(grp, "0.5"),
-                linestyle=linestyle_of.get(grp, "-"), linewidth=2.5,
-            )
-            gid = id_of.get(grp)
-            label = str(_resolve(group_labels, grp))
-            col.append((handle, f"{gid}: {label}" if gid else label))
+            col.extend(_group_legend_rows(
+                grp, color_of, linestyle_of, group_labels, id_of, line_legend,
+                indent="",
+            ))
         columns.append(col)
 
     nrows = max(len(col) for col in columns)
@@ -474,7 +602,7 @@ def _build_supergroup_legend_columns(supergroups, color_of, linestyle_of,
 
 def _build_grouped_legend(
     df, group_order, group_col, intensity_col, color_of,
-    dark_alpha, light_alpha, group_labels, intensity_labels, show,
+    positive_alpha, negative_alpha, group_labels, intensity_labels, values_to_show,
 ):
     """Build (handles, labels) where each facet is a bold header followed by
     its contrast lines. Header rows use an invisible proxy handle."""
@@ -489,17 +617,17 @@ def _build_grouped_legend(
         handles.append(blank)
         texts.append(r"$\bf{" + str(_resolve(group_labels, grp)).replace(
             " ", r"\ ") + "}$")
-        # contrasts within this facet, dark first then light
-        seen = list(dict.fromkeys(zip(g[intensity_col], g["_is_dark"])))
-        seen.sort(key=lambda t: (not t[1]))  # dark (True) first
-        for intensity, is_dark in seen:
-            if show == "dark" and not is_dark:
+        # contrasts within this facet, positive first then negative
+        seen = list(dict.fromkeys(zip(g[intensity_col], g["_is_positive"])))
+        seen.sort(key=lambda t: (not t[1]))  # positive (True) first
+        for intensity, is_positive in seen:
+            if values_to_show == "positive" and not is_positive:
                 continue
-            if show == "light" and is_dark:
+            if values_to_show == "negative" and is_positive:
                 continue
             handles.append(Line2D(
                 [], [], color=color_of.get(grp, "0.5"),
-                alpha=dark_alpha if is_dark else light_alpha, linewidth=2.5,
+                alpha=positive_alpha if is_positive else negative_alpha, linewidth=2.5,
             ))
             texts.append("   " + str(_resolve(intensity_labels, intensity)))
     return handles, texts
@@ -609,8 +737,8 @@ def load_combined_pred(tables_dir, alpha=0.05):
 
 
 # Legend renames (data facet key -> label). `_GROUP_LABELS_LEVEL` additionally
-# names the contrast each line represents: with show="dark" only the
-# top-intensity level of every signal is drawn, which is not otherwise visible
+# names the contrast each line represents: with values_to_show="positive" only
+# the top-intensity level of every signal is drawn, which is not otherwise visible
 # anywhere on the figure (it explains, e.g., why guilt-by-association and
 # seniority sit low -- those are the "signal present" levels, and both reduce
 # the probability of selection).
@@ -631,11 +759,18 @@ _GROUP_LABELS_LEVEL = {
 
 
 def run(tables_dir, fn_out, plot_type="ame", font_scale=1.0, bipolar=False,
-        level_labels=False):
+        level_labels=False, values_to_show="positive"):
     if plot_type == "pred":
         df = load_combined_pred(tables_dir)
     else:
         df = load_combined(tables_dir)
+
+    # Once more than one contrast per signal is drawn, the legend already names
+    # every contrast (one row per line, with its signed ID), so the "(referred)"
+    # style level suffix on the group name would be both redundant and wrong --
+    # it names only the positive level.
+    if values_to_show != "positive":
+        level_labels = False
 
     # 4 metrics (e.g. + Traditionalism) -> 4 columns with a horizontal legend on
     # top; 3 metrics keep the original 3-column layout with the legend on the
@@ -672,7 +807,7 @@ def run(tables_dir, fn_out, plot_type="ame", font_scale=1.0, bipolar=False,
         conf_high_col="conf_high",
         group_col="facet_label",
         intensity_col="contrast_label",
-        show="dark",
+        values_to_show=values_to_show,
         significance_col="_significant" if plot_type == "pred" else None,
         subplot_titles={                        # rename per subplot
             "Universalism": "a) Universalism",
@@ -750,11 +885,20 @@ if __name__ == "__main__":
              "that only the top-intensity level of each signal is drawn. Off "
              "by default (legend shows the mechanism name alone).",
     )
+    parser.add_argument(
+        "--values-to-show", choices=("all", "positive", "negative"),
+        default="positive",
+        help="which contrasts to draw. positive (default): only the contrasts "
+             "where the signal is present/stronger (e.g. 'Much more "
+             "citations', 'Lives in same country'). negative: only their "
+             "counterparts (e.g. 'Does not live in same country'). all: both, "
+             "with the negative ones faded.",
+    )
     args = parser.parse_args()
 
     sns.set_context('paper', 1.5)
 
-    version = 8
+    version = 10
     default_out = {
         "ame": f"results/ame/ame_supergroups_RQ2-5_v{version}.pdf",
         "pred": f"results/ame/pred_supergroups_RQ2-5_v{version}.pdf",
@@ -764,4 +908,5 @@ if __name__ == "__main__":
 
     run(args.tables_dir, fn_out, plot_type=args.plot_type,
         font_scale=args.font_scale, bipolar=args.bipolar,
-        level_labels=args.level_labels)
+        level_labels=args.level_labels,
+        values_to_show=args.values_to_show)
