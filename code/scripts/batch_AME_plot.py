@@ -5,8 +5,10 @@
 (group, intensity) combination: the *group* (`facet_label`) sets the color,
 the *intensity* (`contrast_label`) sets the shade -- "positive" contrasts
 (much more / worked / same / graduated / lives / referred) are drawn opaque,
-"negative" ones (not / does not / different) faded. A 95% CI band is shaded
-between `conf_low_col`/`conf_high_col`.
+"negative" ones (not / does not / different) faded -- and, with
+`linestyle_by="contrast"`, also the line style: solid "+", dashed "++",
+dotted "-", dash-dot "--". A 95% CI band is shaded between
+`conf_low_col`/`conf_high_col`.
 
 Almost everything is an argument: which columns define the groups, the x/y
 axes, the confidence interval, plus rename mappings, figure size, and whether
@@ -76,6 +78,22 @@ def contrast_suffix(label: str) -> str:
     return "+" if is_positive_contrast(label) else "-"
 
 
+# Line style per sign suffix, used when `linestyle_by="contrast"`: the style
+# encodes *how much* of the signal is present, so a reader can tell "+" from
+# "++" without looking up the ID.
+# _SUFFIX_LINESTYLES = {
+#     "+":  "-",                          # solid
+#     "++": (0, (6, 2)),                  # dashed
+#     "-":  (0, (1, 1.8)),                # dotted
+#     "--": (0, (5, 1.6, 1, 1.6)),        # dash-dot
+# }
+_SUFFIX_LINESTYLES = {
+    "+":  "-",                          # solid
+    "++": "-",                          # solid
+    "-":  "--",                         # dashed
+    "--": "--"                          # dashed
+}
+
 def _resolve(mapping, key):
     """Look a key up in an optional rename mapping, falling back to the key."""
     if mapping is None:
@@ -110,19 +128,43 @@ def plot_ame(
     supergroup_colors=None,     # {supergroup_label: color} (auto if None)
     linestyles=None,            # {group_value: linestyle}; auto-cycled within
                                 # each supergroup when None
+    linestyle_by="group",       # "group": one style per group (auto-cycled
+                                # within a supergroup). "contrast": the style
+                                # encodes the sign of the contrast instead --
+                                # solid "+", dashed "++", dotted "-",
+                                # dash-dot "--" -- shared by every group
+    contrast_linestyles=None,   # {sign suffix: linestyle} overriding the
+                                # defaults used by linestyle_by="contrast"
     # short IDs (e.g. R1, G2, A3) shown in the legend and on the lines
     group_ids=None,             # {group_value: id}; auto-built from supergroups
     supergroup_id_prefix=None,  # {supergroup_label: letter} for auto IDs
     line_ids=False,             # annotate each line with its ID on the plot
     line_id_pos="end",          # "end" | "start"
     id_fontsize=12.5,
-    id_faded_alpha=0.2,         # alpha of the ID label for non-significant
-                                # (faded) groups when `significance_col` is used
     positive_alpha=1.0,
-    negative_alpha=0.35,
+    negative_alpha=0.8,
+    alpha_by="group",        # "contrast": opacity says positive/negative
+                                # (`positive_alpha`/`negative_alpha`).
+                                # "group": opacity says *which* group inside a
+                                # supergroup -- the 1st is fully opaque, each
+                                # next one `group_alpha_step` fainter (R1/G1/A1
+                                # 1.0, *2 0.8, *3 0.6), so same-colored groups
+                                # are told apart without a second color
+    group_alpha_step=None,      # fixed opacity drop per position inside a
+                                # supergroup when alpha_by="group". None (the
+                                # default) spreads 1.0 -> `group_alpha_min`
+                                # over however many groups the supergroup has
+    group_alpha_min=0.4,        # opacity of the last group of a supergroup
+    group_alphas=None,          # {group_value: alpha} overriding the ramp
+    nonsignificant_alpha=0.2,   # opacity of everything belonging to a
+                                # non-significant line: the line, its CI band
+                                # and its ID label. 0 hides them entirely.
+                                # Absolute when alpha_by="group" (not a
+                                # multiplier), so every faded line sits at the
+                                # same opacity
     linewidth=2.0,
     show_ci=True,
-    ci_alpha=0.15,
+    ci_alpha=0.3,
     zero_line=True,             # draw the horizontal reference line at y=0
     figsize=(16, 7),
     ncols=None,
@@ -211,6 +253,35 @@ def plot_ame(
             color_of = {g: c for g, c in zip(group_order, palette)}
         linestyle_of = dict(linestyles or {})
 
+    # A single resolver used by both the drawing loop and the legend, so the
+    # sample lines always match what is on the canvas.
+    suffix_styles = dict(_SUFFIX_LINESTYLES)
+    suffix_styles.update(contrast_linestyles or {})
+
+    if linestyle_by == "contrast":
+        def linestyle_for(grp, contrast):
+            return suffix_styles.get(contrast_suffix(contrast), "-")
+    elif linestyle_by == "group":
+        def linestyle_for(grp, contrast):
+            return linestyle_of.get(grp, "-")
+    else:
+        raise ValueError("linestyle_by must be 'group' or 'contrast'")
+
+    # --- opacity resolver, shared by the drawing loop and the legend --------
+    faded_alpha = nonsignificant_alpha
+    if alpha_by == "group":
+        alpha_of = _derive_group_alphas(supergroups, group_order,
+                                        group_alpha_step, group_alpha_min)
+        alpha_of.update(group_alphas or {})
+
+        def alpha_for(grp, is_positive):
+            return alpha_of.get(grp, 1.0)
+    elif alpha_by == "contrast":
+        def alpha_for(grp, is_positive):
+            return positive_alpha if is_positive else negative_alpha
+    else:
+        raise ValueError("alpha_by must be 'contrast' or 'group'")
+
     # --- short IDs per group (R1, G2, ...) --------------------------------
     id_of = _build_group_ids(group_ids, supergroups, supergroup_id_prefix,
                              group_order)
@@ -233,7 +304,8 @@ def plot_ame(
         signed = len(contrasts) > 1
         for contrast in contrasts:
             line_id_of[(grp, contrast)] = (
-                base + contrast_suffix(contrast) if signed else base
+                base + _sign_glyph(contrast_suffix(contrast)) if signed
+                else base
             )
 
     # --- figure / axes grid ----------------------------------------------
@@ -263,9 +335,13 @@ def plot_ame(
             is_positive = bool(g["_is_positive"].iloc[0])
             is_sig = bool(g["_sig"].iloc[0])
             color = color_of.get(grp, "0.5")
-            alpha = positive_alpha if is_positive else negative_alpha
+            alpha = alpha_for(grp, is_positive)
             if not is_sig:                       # fade non-significant lines
-                alpha *= id_faded_alpha
+                # with alpha_by="group" the fade is absolute, so every
+                # non-significant line sits at the same opacity regardless of
+                # where its group falls in the ramp
+                alpha = (faded_alpha if alpha_by == "group"
+                         else alpha * faded_alpha)
 
             # remember an anchor for this line's ID (end or start of line).
             # IDs shared by several lines (a group drawn as one label) prefer a
@@ -283,15 +359,14 @@ def plot_ame(
             ax.plot(
                 g[x_col], g[y_col],
                 color=color, alpha=alpha, linewidth=linewidth,
-                linestyle=linestyle_of.get(grp, "-"),
+                linestyle=linestyle_for(grp, intensity),
                 zorder=(3 if is_positive else 2) - (0 if is_sig else 1.5),
             )
             if show_ci and conf_low_col in g and conf_high_col in g:
                 ax.fill_between(
                     g[x_col], g[conf_low_col], g[conf_high_col],
                     color=color,
-                    alpha=ci_alpha * (1.0 if is_positive else 0.6)
-                    * (1.0 if is_sig else id_faded_alpha),
+                    alpha=ci_alpha * alpha,   # band tracks its line's opacity
                     linewidth=0, zorder=1,
                 )
 
@@ -311,7 +386,8 @@ def plot_ame(
         ax.spines["right"].set_visible(False)
 
         if line_ids and anchors:
-            _annotate_line_ids(ax, anchors, line_id_pos, id_fs, id_faded_alpha)
+            # the ID fades with its line, so a hidden line has no label left
+            _annotate_line_ids(ax, anchors, line_id_pos, id_fs, faded_alpha)
 
     # only the first column gets the y label
     for r in range(nrows):
@@ -330,24 +406,32 @@ def plot_ame(
     line_legend = dict(
         contrasts_of=contrasts_of, line_id_of=line_id_of,
         positive_of=positive_of, intensity_labels=intensity_labels,
-        positive_alpha=positive_alpha, negative_alpha=negative_alpha,
+        alpha_for=alpha_for,
     )
+    # measured text widths: every alignment in the legend is done with padding
+    metrics = _LegendMetrics(fig, legend_fs)
 
     legend_ncol = 1
+    legend_colors = None        # per-row text color (None = leave as-is)
     if supergroups is not None:
+        # supergroup letter (R/G/A) shown on its header, taken from the IDs
+        supergroup_prefix = _supergroup_prefixes(supergroups, id_of,
+                                                 supergroup_id_prefix)
         if horizontal:
             # one column per supergroup, laid out side by side across the top
-            legend_handles, legend_texts, legend_ncol = (
+            legend_handles, legend_texts, legend_colors, legend_ncol = (
                 _build_supergroup_legend_columns(
-                    supergroups, color_of, linestyle_of, group_labels, id_of,
-                    line_legend,
+                    supergroups, color_of, linestyle_for, group_labels, id_of,
+                    line_legend, supergroup_prefix, metrics,
                 )
             )
         else:
             # bold supergroup header (shared color), one entry per group/linestyle
-            legend_handles, legend_texts = _build_supergroup_legend(
-                supergroups, color_of, linestyle_of, group_labels, id_of,
-                line_legend,
+            legend_handles, legend_texts, legend_colors = (
+                _build_supergroup_legend(
+                    supergroups, color_of, linestyle_for, group_labels, id_of,
+                    line_legend, supergroup_prefix, metrics,
+                )
             )
     else:
         # grouped by facet, sub-entries per contrast (positive/negative by alpha)
@@ -362,12 +446,14 @@ def plot_ame(
             loc="upper center", bbox_to_anchor=(0.5, 1.0),
             ncol=legend_ncol, columnspacing=2.5,
             frameon=False,
-            handlelength=3.2,
-            handletextpad=0.8,
+            handlelength=_LEGEND_HANDLELENGTH,
+            handletextpad=_LEGEND_HANDLETEXTPAD,
             labelspacing=0.5,
             fontsize=legend_fs,
             title=legend_title,
         )
+        _color_legend_texts(leg, legend_colors)
+        _resize_legend_lines(leg, legend_fs)
         # Grow the figure so the legend gets its own band above the subplots
         # instead of eating into them: with `values_to_show="all"` each group
         # expands into one row per contrast, so the legend is several times
@@ -381,12 +467,14 @@ def plot_ame(
             legend_handles, legend_texts,
             loc="center left", bbox_to_anchor=(0.84, 0.5),
             frameon=False,
-            handlelength=3.2,      # longer sample lines -> patterns are visible
-            handletextpad=0.8,
+            handlelength=_LEGEND_HANDLELENGTH,
+            handletextpad=_LEGEND_HANDLETEXTPAD,
             labelspacing=0.85,     # more vertical breathing room
             fontsize=legend_fs,
             title=legend_title,
         )
+        _color_legend_texts(leg, legend_colors)
+        _resize_legend_lines(leg, legend_fs)
         # a legend taller than the figure would be clipped: grow the figure to
         # fit it (same reason as the horizontal case above).
         needed = _rendered_height_inches(fig, leg) + 0.25
@@ -485,6 +573,29 @@ def _derive_supergroup_styles(supergroups, supergroup_colors, linestyles,
     return color_of, linestyle_of, ordered
 
 
+def _derive_group_alphas(supergroups, group_order, step, min_alpha):
+    """{group: alpha} ramping down with the group's position in its supergroup.
+
+    The first group of every supergroup is fully opaque and the last one sits at
+    `min_alpha`, with the rest spread evenly in between -- so a supergroup of
+    three goes 1.0 / 0.7 / 0.4 and one of two goes 1.0 / 0.4 rather than
+    1.0 / 0.7. Each supergroup therefore uses the full contrast range no matter
+    how many groups it holds, which is what keeps G1 and G2 (same color, same
+    line style) apart. An explicit `step` opts out and drops a fixed amount per
+    position instead. Groups outside any supergroup stay opaque.
+    """
+    alpha_of = {}
+    for groups in (supergroups or {}).values():
+        n = len(groups)
+        spread = step if step is not None else (
+            (1.0 - min_alpha) / (n - 1) if n > 1 else 0.0)
+        for i, grp in enumerate(groups):
+            alpha_of[grp] = max(1.0 - spread * i, min_alpha)
+    for grp in group_order:
+        alpha_of.setdefault(grp, 1.0)
+    return alpha_of
+
+
 def _rendered_height_inches(fig, artist):
     """Height an already-created artist (here: a legend) occupies, in inches.
 
@@ -498,106 +609,353 @@ def _rendered_height_inches(fig, artist):
         return 0.0
 
 
-def _group_legend_rows(grp, color_of, linestyle_of, group_labels, id_of,
-                       line_legend, indent="   "):
-    """(handle, text) rows describing one group in a supergroup legend.
+def _supergroup_prefixes(supergroups, id_of, supergroup_id_prefix=None):
+    """{supergroup: ID letter} -- e.g. {"Relational signals": "R"}.
 
-    A group drawn as a single line stays a one-liner (``R1: Broker advantages``).
-    A group drawn as several lines -- always the case for
-    ``values_to_show="all"`` -- becomes its name followed by one row per
-    contrast, each carrying the signed ID actually printed on the line::
+    Explicit `supergroup_id_prefix` wins; otherwise the letter is read back off
+    the IDs already assigned to the supergroup's groups (R1 -> "R"), so a custom
+    `group_ids` mapping stays consistent with the header.
+    """
+    prefixes = {}
+    for sg, groups in supergroups.items():
+        if supergroup_id_prefix and sg in supergroup_id_prefix:
+            prefixes[sg] = supergroup_id_prefix[sg]
+            continue
+        gid = next((id_of.get(g) for g in groups if id_of.get(g)), None)
+        prefixes[sg] = "".join(c for c in str(gid) if not c.isdigit()) if gid \
+            else None
+    return prefixes
 
-        Broker advantages
+
+def _color_legend_texts(leg, colors):
+    """Recolor the header rows of a legend in place, and bold them.
+
+    Colored rows are exactly the structural ones (supergroup headers and group
+    names), so color and bold go together. Done after the fact rather than with
+    mathtext (``$\\bf{...}$``) because mathtext renders the hyphens in labels
+    like "In-group signals" as minus signs.
+    """
+    if not colors:
+        return
+    for text, color in zip(leg.get_texts(), colors):
+        if color is None:
+            continue
+        text.set_color(color)
+        label = text.get_text()
+        if _RULE_CHAR in label:      # the grey rule under a supergroup header
+            continue
+        text.set_fontweight("bold")
+        # the header's two lines ("R" over "Relational signals") are one label,
+        # centered against each other
+        text.set_multialignment("center")
+
+
+# The ASCII hyphen is so short next to "+" that it reads as a speck in the
+# legend; the typographic minus (U+2212) is drawn at the same width as the
+# "+" it is contrasted with.
+_SIGN_GLYPH = {"-": "−"}
+
+
+def _sign_glyph(sign):
+    """Display form of a contrast sign ("-" -> a full-width minus)."""
+    return "".join(_SIGN_GLYPH.get(ch, ch) for ch in sign)
+
+
+def _aligned_sign(sign, signs, metrics):
+    """Right-align a contrast sign against the widest sign of its group, so the
+    colons that follow line up exactly.
+
+    Character counting is not enough here: "+" is more than twice as wide as
+    "-" in the text font, so "--" and "++" are not the same width either. The
+    padding is therefore measured.
+    """
+    glyph = _sign_glyph(sign)
+    widest = max(metrics.w(_sign_glyph(s)) for s in signs)
+    return metrics.pad(widest - metrics.w(glyph)) + glyph
+
+
+def _group_legend_rows(grp, color_of, linestyle_for, group_labels, id_of,
+                       line_legend, indent="   ", metrics=None):
+    """(handle, text, color) rows describing one group in a supergroup legend.
+
+    The group name always carries its ID and is printed in the group's color
+    (``R1: Broker advantages``). A group drawn as several lines -- always the
+    case for ``values_to_show="all"`` -- is followed by one row per contrast,
+    each carrying the signed ID actually printed on the line and the line style
+    it is drawn with::
+
+        R1: Broker advantages
           R1+: Referred by someone trusted
           R1-: Not referred by someone trusted
     """
     blank = Line2D([], [], linestyle="none")
     color = color_of.get(grp, "0.5")
-    linestyle = linestyle_of.get(grp, "-")
     label = str(_resolve(group_labels, grp))
+    gid = id_of.get(grp)
+    named = f"{gid}: {label}" if gid else label
     contrasts = (line_legend or {}).get("contrasts_of", {}).get(grp, [])
 
-    if len(contrasts) <= 1:
-        handle = Line2D([], [], color=color, linestyle=linestyle, linewidth=2.5)
-        gid = id_of.get(grp)
-        return [(handle, f"{indent}{gid}: {label}" if gid
-                 else f"{indent}{label}")]
+    alpha_for = (line_legend or {}).get("alpha_for") or (lambda g, p: 1.0)
 
-    rows = [(blank, f"{indent}{label}")]
-    for contrast in contrasts:
+    if len(contrasts) <= 1:
+        handle = Line2D(
+            [], [], color=color, linewidth=2.5,
+            linestyle=linestyle_for(grp, contrasts[0]) if contrasts else "-",
+            alpha=alpha_for(grp, True),
+        )
+        # this row carries the line itself, so its text starts past it
+        return [(handle, f"{indent}{_line_indent(metrics)}{named}", color)]
+
+    # The group ID is already on the title row, so the contrast rows only carry
+    # the sign ("+", "--", ...), indented to start under the title's *text*
+    # (past "R1: ") -- which is also where the sample line is redrawn.
+    signs = [contrast_suffix(c) for c in contrasts]
+    id_width = metrics.wb(f"{gid}: ") if gid else 0.0
+    title_indent = metrics.pad(
+        max(id_width, (_EM_LINE + _EM_LINE_GAP) * metrics.em))
+
+    rows = [(blank, f"{indent}{named}", color)]
+    for contrast, sign in zip(contrasts, signs):
         is_positive = line_legend["positive_of"].get((grp, contrast), True)
         rows.append((
             Line2D(
-                [], [], color=color, linestyle=linestyle, linewidth=2.5,
-                alpha=(line_legend["positive_alpha"] if is_positive
-                       else line_legend["negative_alpha"]),
+                [], [], color=color, linewidth=2.5,
+                linestyle=linestyle_for(grp, contrast),
+                alpha=alpha_for(grp, is_positive),
             ),
-            "{}  {}: {}".format(
-                indent,
-                line_legend["line_id_of"].get((grp, contrast), ""),
+            "{}{}{}: {}".format(
+                indent, title_indent, _aligned_sign(sign, signs, metrics),
                 _resolve(line_legend["intensity_labels"], contrast),
             ),
+            None,
         ))
     return rows
 
 
-def _build_supergroup_legend(supergroups, color_of, linestyle_of, group_labels,
-                             id_of=None, line_legend=None):
-    """Bold supergroup header (its shared color) then one line per group,
-    distinguished by line style and prefixed with its ID. Groups drawn as
-    several lines are expanded into one row per contrast."""
+# Rough character metrics (in em) used to fake horizontal centering of the
+# supergroup headers: matplotlib legends left-align every row, so the header is
+# shifted right with leading spaces instead. Only the ratios matter.
+_EM_PER_CHAR = 0.50      # average label character
+_EM_PER_BOLD_CHAR = 0.58  # ... in the bold header
+_EM_PER_SPACE = 0.30     # a space
+_EM_PER_RULE = 0.62      # the box-drawing rule character (wider than average)
+_RULE_CHAR = "─"    # box drawings light horizontal -- tiles into a rule
+
+# The sample lines are not left in matplotlib's handle column: that column sits
+# left of *every* label, which would put the lines left of the group titles.
+# Instead the column is collapsed to almost nothing (so labels start at the
+# column origin, where the titles are) and each line is redrawn `_EM_LINE` wide
+# from there -- landing in the blank indent of the contrast rows, i.e. right
+# under the title it belongs to.
+_LEGEND_HANDLELENGTH = 0.2
+_LEGEND_HANDLETEXTPAD = 0.2
+_EM_HANDLE = _LEGEND_HANDLELENGTH + _LEGEND_HANDLETEXTPAD
+_EM_LINE = 2.0           # length of a sample line
+_EM_LINE_GAP = 0.5       # blank kept between a sample line and the text
+
+
+# Unicode spaces, widest first: combined greedily they can pad a label to a
+# given width far more precisely than the plain space alone (2 px at a time at
+# the smallest), which is what lets the signs' colons line up exactly.
+_PAD_SPACES = (
+    "\u2007",   # figure space
+    "\u2000",   # en quad
+    "\u2004",   # three-per-em space
+    "\u2005",   # four-per-em space
+    "\u2009",   # thin space
+    "\u2006",   # six-per-em space
+    "\u200a",   # hair space
+)
+
+
+class _LegendMetrics:
+    """Measures legend text so labels can be padded to real widths.
+
+    Everything in the legend is a left-aligned string, so centering a header or
+    lining up the signs' colons means prefixing spaces of the right total
+    width. Guessing that width from character counts is what left the colons
+    ragged -- "+" is more than twice as wide as "-" -- so it is measured with
+    the figure's own renderer instead.
+    """
+
+    def __init__(self, fig, fontsize):
+        from matplotlib.font_manager import FontProperties
+
+        self.em = fontsize * fig.dpi / 72.0
+        self._normal = FontProperties(size=fontsize)
+        self._bold = FontProperties(size=fontsize, weight="bold")
+        try:
+            self._renderer = fig.canvas.get_renderer()
+        except AttributeError:          # backends without a cached renderer
+            fig.canvas.draw()
+            self._renderer = fig.canvas.get_renderer()
+        self._space_widths = [(s, self.w(s)) for s in _PAD_SPACES]
+
+    def _width(self, text, prop):
+        try:
+            return self._renderer.get_text_width_height_descent(
+                text, prop, False)[0]
+        except Exception:               # non-measuring backend: rough fallback
+            return len(text) * _EM_PER_CHAR * self.em
+
+    def w(self, text):
+        return self._width(text, self._normal)
+
+    def wb(self, text):
+        return self._width(text, self._bold)
+
+    def pad(self, width):
+        """Spaces adding up to (at most) `width`, within the narrowest space."""
+        pad = ""
+        for space, w in self._space_widths:
+            while w > 0 and width >= w:
+                pad += space
+                width -= w
+        return pad
+
+
+def _line_indent(metrics=None):
+    """Leading spaces that clear the redrawn sample line."""
+    span = _EM_LINE + _EM_LINE_GAP
+    if metrics is None:
+        return " " * round(span / _EM_PER_SPACE)
+    return metrics.pad(span * metrics.em)
+
+
+def _resize_legend_lines(leg, fontsize):
+    """Redraw every sample line `_EM_LINE` wide from the handle box origin.
+
+    The handler-created lines live in the handle box's (unclipped) coordinate
+    system, in points, so they can be extended past the collapsed box into the
+    label's leading indent.
+    """
+    for line in leg.get_lines():
+        x = np.asarray(line.get_xdata(), dtype=float)
+        if x.size:                      # keep the point count: y is fixed
+            # + the collapsed strip, so the line starts exactly where the
+            # labels (and so the group titles) do
+            x0 = x[0] + _EM_HANDLE * fontsize
+            line.set_xdata(np.linspace(x0, x0 + _EM_LINE * fontsize, x.size))
+
+
+def _supergroup_header_rows(sg, prefix, color, rows, blank, metrics, indent=""):
+    """Header block for one supergroup, centered over its column::
+
+                 R
+         Relational signals
+        --------------------  (thin grey rule)
+
+    Returns (handle, text, color) rows. The letter and the name are one
+    two-line label -- `_color_legend_texts` centers its lines against each
+    other -- padded so the block sits mid-column; the rule is a separate grey
+    row of box-drawing characters, as wide as the column's longest label.
+
+    Centering is done by padding, since a legend row can only be pushed right:
+    the rule is therefore shortened by the (tiny) handle strip it cannot reach
+    into, which is what leaves it centered.
+    """
+    name = str(sg)
+    handle_px = _EM_HANDLE * metrics.em
+    width = handle_px + max((metrics.w(t) for _h, t, _c in rows),
+                            default=metrics.wb(name))
+
+    pad = metrics.pad((width - metrics.wb(name)) / 2 - handle_px)
+    title = f"{pad}{prefix}\n{pad}{name}" if prefix else f"{pad}{name}"
+
+    rule_w = metrics.w(_RULE_CHAR)
+    n_rule = max(3, round((width - 2 * handle_px) / rule_w))
+    rule_pad = metrics.pad((width - n_rule * rule_w) / 2 - handle_px)
+
+    return [
+        (blank, f"{indent}{title}", color),
+        (blank, f"{indent}{rule_pad}{_RULE_CHAR * n_rule}", "0.65"),
+    ]
+
+
+def _build_supergroup_legend(supergroups, color_of, linestyle_for, group_labels,
+                             id_of=None, line_legend=None,
+                             supergroup_prefix=None, metrics=None):
+    """Bold supergroup header (its shared color, carrying the ID letter) then
+    one block per group, each headed by ``<ID>: <name>`` in that color and
+    separated by a blank spacer row."""
     id_of = id_of or {}
-    handles, texts = [], []
+    supergroup_prefix = supergroup_prefix or {}
+    handles, texts, colors = [], [], []
     blank = Line2D([], [], linestyle="none")
+
+    def add(handle, text, color=None):
+        handles.append(handle)
+        texts.append(text)
+        colors.append(color)
+
     for i, (sg, groups) in enumerate(supergroups.items()):
         if i > 0:  # blank spacer row between super-groups
-            handles.append(blank)
-            texts.append("")
-        handles.append(blank)
-        texts.append(r"$\bf{" + str(sg).replace(" ", r"\ ") + "}$")
-        for grp in groups:
-            for handle, text in _group_legend_rows(
-                grp, color_of, linestyle_of, group_labels, id_of, line_legend,
-            ):
-                handles.append(handle)
-                texts.append(text)
-    return handles, texts
+            add(blank, "")
+        body = []
+        for j, grp in enumerate(groups):
+            if j > 0:  # breathing room between the sub-groups of one supergroup
+                body.append((blank, "", None))
+            body.extend(_group_legend_rows(
+                grp, color_of, linestyle_for, group_labels, id_of, line_legend,
+                metrics=metrics,
+            ))
+        # the header is centered over its body, so it is built once the body's
+        # widest label is known
+        for row in _supergroup_header_rows(
+            sg, supergroup_prefix.get(sg),
+            color_of.get(groups[0], None) if groups else None, body, blank,
+            metrics,
+        ):
+            add(*row)
+        for row in body:
+            add(*row)
+    return handles, texts, colors
 
 
-def _build_supergroup_legend_columns(supergroups, color_of, linestyle_of,
+def _build_supergroup_legend_columns(supergroups, color_of, linestyle_for,
                                      group_labels, id_of=None,
-                                     line_legend=None):
+                                     line_legend=None, supergroup_prefix=None,
+                                     metrics=None):
     """Like `_build_supergroup_legend`, but arranged so each supergroup becomes
     its own column of a horizontal (top-of-figure) legend.
 
     `matplotlib` fills a multi-column legend column by column, so to get one
     supergroup per column we build each column (bold header + its group rows),
     pad them all to equal height with invisible blanks, then concatenate them.
-    Returns (handles, texts, ncol) where ncol == number of columns.
+    Returns (handles, texts, colors, ncol) where ncol == number of columns.
     """
     id_of = id_of or {}
+    supergroup_prefix = supergroup_prefix or {}
     blank = Line2D([], [], linestyle="none")
 
-    columns = []  # each is a list of (handle, text) for one supergroup
+    columns = []  # each is a list of (handle, text, color) for one supergroup
     for sg, groups in supergroups.items():
-        col = [(blank, r"$\bf{" + str(sg).replace(" ", r"\ ") + "}$")]
-        for grp in groups:
-            col.extend(_group_legend_rows(
-                grp, color_of, linestyle_of, group_labels, id_of, line_legend,
-                indent="",
+        body = []
+        for j, grp in enumerate(groups):
+            if j > 0:                         # spacer between sub-groups
+                body.append((blank, "", None))
+            body.extend(_group_legend_rows(
+                grp, color_of, linestyle_for, group_labels, id_of, line_legend,
+                indent="", metrics=metrics,
             ))
-        columns.append(col)
+        # header centered over the column, so built once its width is known
+        columns.append(_supergroup_header_rows(
+            sg, supergroup_prefix.get(sg),
+            color_of.get(groups[0], None) if groups else None, body, blank,
+            metrics,
+        ) + body)
 
     nrows = max(len(col) for col in columns)
     for col in columns:                       # pad short columns with blanks
-        col.extend([(blank, "")] * (nrows - len(col)))
+        col.extend([(blank, "", None)] * (nrows - len(col)))
 
-    handles, texts = [], []
+    handles, texts, colors = [], [], []
     for col in columns:                       # concatenate -> column-major fill
-        for handle, text in col:
+        for handle, text, color in col:
             handles.append(handle)
             texts.append(text)
-    return handles, texts, len(columns)
+            colors.append(color)
+    return handles, texts, colors, len(columns)
 
 
 def _build_grouped_legend(
@@ -629,7 +987,8 @@ def _build_grouped_legend(
                 [], [], color=color_of.get(grp, "0.5"),
                 alpha=positive_alpha if is_positive else negative_alpha, linewidth=2.5,
             ))
-            texts.append("   " + str(_resolve(intensity_labels, intensity)))
+            texts.append(_line_indent()
+                         + str(_resolve(intensity_labels, intensity)))
     return handles, texts
 
 
@@ -759,7 +1118,8 @@ _GROUP_LABELS_LEVEL = {
 
 
 def run(tables_dir, fn_out, plot_type="ame", font_scale=1.0, bipolar=False,
-        level_labels=False, values_to_show="positive"):
+        level_labels=False, values_to_show="positive",
+        nonsignificant_alpha=0.2):
     if plot_type == "pred":
         df = load_combined_pred(tables_dir)
     else:
@@ -839,6 +1199,18 @@ def run(tables_dir, fn_out, plot_type="ame", font_scale=1.0, bipolar=False,
             "Achievement signals": "A",
         },
         group_labels=_GROUP_LABELS_LEVEL if level_labels else _GROUP_LABELS,
+        # the line style says how much of the signal is present (solid "+",
+        # dashed "++", dotted "-", dash-dot "--"); the color says which
+        # supergroup, and the ID on the line says which signal.
+        linestyle_by="contrast",
+        # opacity says which signal within the supergroup, spread over the
+        # supergroup's size: R/A go 1.0 / 0.7 / 0.4 over three signals, G goes
+        # 1.0 / 0.4 over two, so G1 and G2 (same color, same style) are as far
+        # apart as R1 and R3. Non-significant lines drop to a flat value.
+        alpha_by="group",
+        group_alpha_min=0.4,
+        nonsignificant_alpha=nonsignificant_alpha,
+        ci_alpha=0.3,
         line_ids=True,                    # draw IDs on the lines
         line_id_pos="end",                # at the end of each line
         # predictions are probabilities, not effects: label accordingly and
@@ -894,11 +1266,18 @@ if __name__ == "__main__":
              "counterparts (e.g. 'Does not live in same country'). all: both, "
              "with the negative ones faded.",
     )
+    parser.add_argument(
+        "--nonsignificant-alpha", type=float, default=0.2,
+        help="opacity of everything belonging to a non-significant contrast: "
+             "the line, its confidence band and its ID label on the plot. "
+             "0 hides them entirely, 1 draws them like the significant ones. "
+             "Only applies with --type pred (which reads the p-values).",
+    )
     args = parser.parse_args()
 
     sns.set_context('paper', 1.5)
 
-    version = 10
+    version = 14
     default_out = {
         "ame": f"results/ame/ame_supergroups_RQ2-5_v{version}.pdf",
         "pred": f"results/ame/pred_supergroups_RQ2-5_v{version}.pdf",
@@ -909,4 +1288,5 @@ if __name__ == "__main__":
     run(args.tables_dir, fn_out, plot_type=args.plot_type,
         font_scale=args.font_scale, bipolar=args.bipolar,
         level_labels=args.level_labels,
-        values_to_show=args.values_to_show)
+        values_to_show=args.values_to_show,
+        nonsignificant_alpha=args.nonsignificant_alpha)
