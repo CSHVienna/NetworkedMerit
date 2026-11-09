@@ -1,29 +1,16 @@
 # Results (results/)
 
-This directory contains all outputs generated from analyses.
+Outputs of the analysis and the model estimates the figures are drawn from. Only
+this README is in git; everything else is on Zenodo (see "Data" in the top-level
+README). The figures are in `plots/` at the repository root.
 
-## Structure
+| Folder | Contents | Created by |
+|---|---|---|
+| `effects/` | model estimates behind Figures 2 and 3 | model estimation outside this repository (Adam S., 26 Oct 2026) |
+| `cultural_indices/` | cultural dimensions per country (model z-scores) | model estimation outside this repository (Adam S., 26 Oct 2026) |
+| `countries/` | harmonized country indices and country clusters | `code/notebooks/1_country_indices.ipynb` |
+| `tables/` | aggregated survey tables, correlations, plotted shares | see each subfolder's README |
+| `models/` | saved models | — |
 
-### figures/
-**Generated plots and visualizations**
-- Charts, graphs, and plots
-- Publication-ready figures
-- Exploratory visualizations
-
-### tables/
-**Generated tables and statistics**
-- Summary statistics
-- Statistical test results
-- Data tables for papers
-
-### models/
-**Saved models and model artifacts**
-- Trained models
-- Model parameters
-- Model evaluation metrics
-
-## Best Practices
-- Use descriptive filenames with dates or versions
-- Save figures in multiple formats (e.g., PNG for viewing, PDF/SVG for publication)
-- Include metadata files documenting how results were generated
-- **Results may or may not be committed to git** depending on file size and reproducibility needs
+`_backups/` and `_dev/` folders hold superseded or experimental files and are never
+shared.

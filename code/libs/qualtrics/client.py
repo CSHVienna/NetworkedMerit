@@ -153,6 +153,15 @@ class Qualtrics:
 
         raise ValueError(f"Survey not found by exact name match: {survey_name!r}")
 
+    def get_question(self, survey_id: str, question_id: str) -> Dict[str, Any]:
+        """
+        One question's definition (DataExportTag, QuestionType, Choices,
+        ChoiceOrder, Answers, RecodeValues, ...). Unlike the whole survey
+        definition, this stays under the 16 MB API response limit.
+        """
+        url = f"{self.config.api_base}/survey-definitions/{survey_id}/questions/{question_id}"
+        return self._get_json(url)["result"]
+
     # -------------------------
     # Response export
     # -------------------------
@@ -278,15 +287,6 @@ class Qualtrics:
     # -------------------------
     # Uploaded file handling
     # -------------------------
-    # def extract_uploaded_file_ids(self, response_obj: Dict[str, Any]) -> List[str]:
-    #     """
-    #     Defensive heuristic: searches the full response JSON for tokens like 'F_...'.
-
-    #     If you want exactness, replace this with logic that reads the specific
-    #     question field(s) corresponding to your File Upload items.
-    #     """
-    #     txt = json.dumps(response_obj, ensure_ascii=False)
-    #     return sorted(set(self._FILE_ID_PATTERN.findall(txt)))
 
     def extract_uploaded_file_ids(
         self,
@@ -408,6 +408,26 @@ class Qualtrics:
         name = name.strip().replace("\\", "_").replace("/", "_")
         name = re.sub(r"[\x00-\x1f]+", "_", name)
         return name[:200]
+
+    def get_answers_from_questions(self, 
+                                   responses: List[Dict[str, Any]], 
+                                   questions: List[str], kind: str = 'values', 
+                                   question_mapping: Dict[str, str] = None) -> Dict[str, Any]:
+
+        if kind not in ('labels', 'values'):
+            raise ValueError("kind must be 'labels' or 'values'.")
+        
+        results = {}
+        for response in responses:
+            answers = response.get(kind, {})
+            response_id = response.get('responseId', None)
+            results[response_id] = {}
+            for question in questions:
+                key = question_mapping.get(question, question) if question_mapping else question
+                results[response_id][key] = answers.get(question, None)
+            
+        return results
+    
 
     def save_uploaded_files_by_response_id(
         self,
