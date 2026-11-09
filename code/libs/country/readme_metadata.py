@@ -124,9 +124,11 @@ INDEX_CODE_TO_README_SECTION: dict[str, str] = {
     # 2 World Bank
     "wb_gini_index": "Gini index",
     "wb_rd_expenditure_pct_gdp": "Research and development expenditure (% of GDP)",
-    # 2 WVS/EVS Inglehart-Welzel
+    # 4 WVS/EVS Inglehart-Welzel
     "wvs_survival_vs_selfexpression": "Inglehart-Welzel World Cultural Map (WVS Wave 7)",
     "wvs_traditional_vs_secular": "Inglehart-Welzel World Cultural Map (WVS Wave 7)",
+    "wvs_welzel_secular_values": "Inglehart-Welzel World Cultural Map (WVS Wave 7)",
+    "wvs_welzel_emancipative_values": "Inglehart-Welzel World Cultural Map (WVS Wave 7)",
 }
 
 # Prefix-based fallback: index_codes starting with these prefixes map to the given README section.

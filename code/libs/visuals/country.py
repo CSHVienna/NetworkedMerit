@@ -132,9 +132,10 @@ def make_choropleth(
     margin: int = 2,
 ) -> tuple:
     """Build a Plotly choropleth figure for one cluster column. Returns (fig, metric_display_name)."""
+    label = "country_short" if "country_short" in df_countries_clustered.columns else "country_name"
     df_map = (
         df_countries_clustered.reset_index()[
-            ["country_code", "country_name", cluster_col]
+            ["country_code", label, cluster_col]
         ]
         .dropna()
         .copy()
@@ -160,7 +161,7 @@ def make_choropleth(
         df_map,
         locations="country_code",
         color="cluster_cat",
-        hover_name="country_name",
+        hover_name=label,
         title="",
         color_discrete_sequence=color_sequence,
         category_orders={"cluster_cat": category_order},

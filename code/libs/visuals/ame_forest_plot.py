@@ -30,16 +30,17 @@ ORDERED_SIGNALS = {
     "Achievement signals": [
         "Institutional prestige",
         "Seniority",
-        "Rich-get-richer",
+        "Cumulative advantage",
     ],
 }
 
 # Display names for signals (data key -> label). Anything not listed here
 # falls back to the data key itself.
 SIGNAL_LABELS = {
-    "Broker advantages": "Brokerage",
+    "Broker advantages": "Broker advantage",
     "Chaperone effects": "Chaperone effect",
     "Guilt by association": "Guilt-by-association",
+    "Cumulative advantage": "Rich-get-richer",
 }
 
 

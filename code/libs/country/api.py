@@ -13,11 +13,12 @@ from typing import Literal
 import pandas as pd
 
 import re
+import textwrap
 
 from .config import get_base_path, get_country_indices
 from .loaders import CSVLoader, XLSXLoader
 from .loaders.base import BaseLoader, LoaderResult
-from .normalize import GLOBE_COUNTRY_MERGE, is_valid_iso_country_code, resolve
+from .normalize import GLOBE_COUNTRY_MERGE, is_valid_iso_country_code, resolve, short_name
 from .schema import MODE_ALL_YEARS, MODE_LATEST_AVAILABLE, MODE_LATEST_FULL_YEAR_PER_COUNTRY, MODE_LATEST_YEAR, STANDARD_COLUMNS
 
 
@@ -29,6 +30,51 @@ def _to_code_name(s: str) -> str:
     s = re.sub(r"[^\w\s-]", "", s)
     s = re.sub(r"[\s\-/]+", "_", s)
     return s.strip("_")
+
+
+def _warn_name_collisions(df: pd.DataFrame, key: list[str]) -> None:
+    """
+    Print the rows that drop_duplicates(key) will collapse although they come from
+    different source names. Only the first row is kept, so two names landing on one
+    country usually means a wrong match (e.g. "Niger" resolved to Nigeria, which
+    replaced Nigeria's own values). Exact repeats of one name are harmless and ignored.
+    """
+    dup = df[df.duplicated(key, keep=False)]
+    if dup.empty:
+        return
+    names = dup.groupby(key, dropna=False)["country_original"].agg(lambda s: tuple(dict.fromkeys(s)))
+    names = names[names.map(len) > 1].rename("names").reset_index()
+    if names.empty:
+        return
+    print(f"WARNING: different source names resolve to the same country for {len(names)} "
+          "(country, index, year) keys; only the first name's value is kept:")
+    for (cid, clash), grp in names.groupby(["country_id", "names"], sort=True):
+        example = grp.iloc[0]
+        print(f"  {cid} <- {', '.join(map(repr, clash))}  ({len(grp)} index-years, "
+              f"e.g. {example['index_code']} {example['year']})")
+
+
+def _report_unmatched(df: pd.DataFrame) -> None:
+    """
+    Print the source names that did not resolve to an ISO country (is_country False).
+    Expected: aggregates and historical entities ("World", "Sub-Saharan Africa (WB)",
+    "Baden"). A real country in this list is a spelling resolve() does not know:
+    add it to COUNTRY_ALIASES in normalize.py.
+    """
+    names = sorted(df.loc[~df["is_country"], "country_original"].unique(), key=str.lower)
+    if not names:
+        return
+    print(f"Not matched to a country ({len(names)} names; excluded from country views):")
+    print(textwrap.fill(", ".join(names), width=100, initial_indent="  ", subsequent_indent="  "))
+
+
+def _add_short_names(df: pd.DataFrame) -> pd.DataFrame:
+    """Add ``country_short`` (display name, e.g. "South Korea") from country_code;
+    non-countries keep their country_name."""
+    codes = df["country_code"].dropna().unique()
+    short = {c: short_name(c) for c in codes}
+    df["country_short"] = df["country_code"].map(short).fillna(df["country_name"])
+    return df
 
 
 def _merge_globe_countries(rows: LoaderResult) -> LoaderResult:
@@ -192,11 +238,15 @@ class CountryIndices:
         df["is_country"] = df["country_code"].apply(
             lambda x: x is not None and pd.notna(x) and is_valid_iso_country_code(str(x))
         )
+        df = _add_short_names(df)
         df = df.drop(columns=["country"], errors="ignore")
         if "index_code" not in df.columns or df["index_code"].isna().all():
             df["index_code"] = df["index_name"].astype(str).map(_to_code_name)
         df = df[list(STANDARD_COLUMNS)]
-        df = df.drop_duplicates(subset=["country_id", "index_code", "year"], keep="first")
+        key = ["country_id", "index_code", "year"]
+        _report_unmatched(df)
+        _warn_name_collisions(df, key)
+        df = df.drop_duplicates(subset=key, keep="first")
         return df
 
     def _read_cache(self, path: Path) -> pd.DataFrame:
@@ -210,6 +260,8 @@ class CountryIndices:
             df = df[list(STANDARD_COLUMNS)] if all(c in df.columns for c in STANDARD_COLUMNS) else pd.DataFrame(columns=list(STANDARD_COLUMNS))
         else:
             df = pd.read_parquet(path)
+        if not df.empty and "country_short" not in df.columns:  # cache built before country_short
+            df = _add_short_names(df)
         if not df.empty and ("index_code" not in df.columns or df["index_code"].isna().all()):
             df["index_code"] = df["index_name"].astype(str).map(_to_code_name)
         return df

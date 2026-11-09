@@ -787,7 +787,7 @@ def cluster_all_indices(
         df_work = df_latest.copy()
 
     df_countries = (
-        df_work[["country_id", "country_name", "country_code", "is_country"]]
+        df_work[["country_id", "country_name", "country_code", "country_short", "is_country"]]
         .drop_duplicates()
         .reset_index(drop=True)
         .set_index("country_id")

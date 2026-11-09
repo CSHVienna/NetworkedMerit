@@ -201,47 +201,39 @@ cython_debug/
 .cursor/
 .cursorignore
 .cursorindexingignore
-.paper
+.private
 
 # Marimo
 marimo/_static/
 marimo/_lsp/
 __marimo__/
 
-# Project-specific: Data files (keep directory structure but ignore data files)
-data/cache/*
-data/survey/*
-data/temp/*
-data/backups
-data/external/country_indices/*
-!data/external/country_indices/README.md
-!data/cache/.gitkeep
-!data/raw/.gitkeep
-!data/survey/.gitkeep
-!data/temp/.gitkeep
-!data/**/README.md
+# BAckup folders
+backups
+_backups
+_dev
+runs.txt
 
+# Project-specific: data and results
+# The data are shared on Zenodo, not in git (see "Data" in README.md). Git keeps
+# only data/README.md and results/README.md.
+# data/: ignored entirely except its top-level README
+data/*
+!data/README.md
+# results/: ignored entirely except its top-level README
+results/*
+!results/README.md
 
-# Project-specific: Results (keep directory structure but ignore large result files)
-results/backups/*
-results/figures/*
-results/tables/*
-results/models/*
-!results/figures/.gitkeep
-!results/tables/.gitkeep
-!results/models/.gitkeep
-!results/**/README.md
-results/countries/*.csv
-results/countries/*.zip
-results/countries/*.parquet
+# Anything whose name starts with "_" (e.g. _backups/, _dev/, _old.pdf) is
+# private scratch and never shared, anywhere in the repository. Python package
+# files (__init__.py) are the exception.
+_*
+!__init__.py
 
-# Allow small result files like CSVs and small PNGs if needed - uncomment below
-# !results/**/*.csv
-# !results/**/*.txt
 # Project-spectific: log files
 code/scripts/logs/*
 !code/scripts/logs/.gitkeep
-!code/notebooks/dev/.gitkeep
 
 # Project-spectific: sensitive info
 config.conf
+requirements-lock.txt

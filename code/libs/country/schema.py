@@ -6,6 +6,7 @@ STANDARD_COLUMNS = (
     "country_code_original",
     "country_name",
     "country_code",
+    "country_short",
     "country_id",
     "is_country",
     "index_name",

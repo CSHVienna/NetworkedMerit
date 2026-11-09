@@ -11,6 +11,9 @@ returns canonical name, code, and stable id.
 
 from __future__ import annotations
 
+import html
+import re
+from functools import lru_cache
 from typing import NamedTuple
 
 # Common shortenings and variants → canonical name (used before pycountry lookup)
@@ -21,16 +24,16 @@ COUNTRY_ALIASES: dict[str, str] = {
     "dominican rep": "Dominican Republic",
     "dominican rep.": "Dominican Republic",
     "dominican republic": "Dominican Republic",
-    "dem. rep. congo": "Democratic Republic of the Congo",
-    "dem. rep. of congo": "Democratic Republic of the Congo",
-    "de. rep. congo": "Democratic Republic of the Congo",
-    "democratic republic of congo": "Democratic Republic of the Congo",
-    "democratic republic of the congo": "Democratic Republic of the Congo",
-    "drc": "Democratic Republic of the Congo",
-    "rep. congo": "Republic of the Congo",
-    "rep. of congo": "Republic of the Congo",
-    "republic of congo": "Republic of the Congo",
-    "republic of the congo": "Republic of the Congo",
+    "dem. rep. congo": "Congo, The Democratic Republic of the",
+    "dem. rep. of congo": "Congo, The Democratic Republic of the",
+    "de. rep. congo": "Congo, The Democratic Republic of the",
+    "democratic republic of congo": "Congo, The Democratic Republic of the",
+    "democratic republic of the congo": "Congo, The Democratic Republic of the",
+    "drc": "Congo, The Democratic Republic of the",
+    "rep. congo": "Congo",
+    "rep. of congo": "Congo",
+    "republic of congo": "Congo",
+    "republic of the congo": "Congo",
     "united states": "United States",
     "united states of america": "United States",
     "usa": "United States",
@@ -84,8 +87,8 @@ COUNTRY_ALIASES: dict[str, str] = {
     "new caledonia": "New Caledonia",
     "falkland islands": "Falkland Islands (Malvinas)",
     "falkland islands (malvinas)": "Falkland Islands (Malvinas)",
-    "virgin islands (british)": "Virgin Islands (British)",
-    "virgin islands (u.s.)": "Virgin Islands (U.S.)",
+    "virgin islands (british)": "Virgin Islands, British",
+    "virgin islands (u.s.)": "Virgin Islands, U.S.",
     "uae": "United Arab Emirates",
     "united arab emirates": "United Arab Emirates",
     "ussr": "Russian Federation",  # historical
@@ -102,8 +105,53 @@ COUNTRY_ALIASES: dict[str, str] = {
     "central african republic": "Central African Republic",
     "equat. guinea": "Equatorial Guinea",
     "equatorial guinea": "Equatorial Guinea",
-    "rep congo": "Republic of the Congo",
-    "dem rep congo": "Democratic Republic of the Congo",
+    "rep congo": "Congo",
+    "dem rep congo": "Congo, The Democratic Republic of the",
+    "bosnia": "Bosnia and Herzegovina",
+    "england": "United Kingdom",
+    "the bahamas": "Bahamas",
+    "the gambia": "Gambia",
+    "saint helena": "Saint Helena, Ascension and Tristan da Cunha",
+    "holy see": "Holy See (Vatican City State)",
+    "vatican city": "Holy See (Vatican City State)",
+    "vatican city state": "Holy See (Vatican City State)",
+    # World Bank spellings (also used in the WJP files)
+    "korea, rep.": "Korea, Republic of",
+    "korea rep": "Korea, Republic of",
+    "iran, islamic rep.": "Iran, Islamic Republic of",
+    "egypt, arab rep.": "Egypt",
+    "venezuela, rb": "Venezuela, Bolivarian Republic of",
+    "hong kong sar, china": "Hong Kong",
+    "st. kitts and nevis": "Saint Kitts and Nevis",
+    "st. lucia": "Saint Lucia",
+    "st. vincent and the grenadines": "Saint Vincent and the Grenadines",
+    # other variants found in the sources
+    "bosnia-herzegovina": "Bosnia and Herzegovina",
+    "cape verde": "Cabo Verde",
+    "east timor": "Timor-Leste",
+    "morocco / western sahara": "Morocco",  # RSF press freedom lists Morocco this way
+    "palestine state": "Palestine, State of",  # Qualtrics answer option (SD3, SD4)
+    "libyan arab jamahiriya": "Libya",
+    "swaziland": "Eswatini",
+    # Hofstede's PDI/IDV/MAS/UAI for South Africa come from a sample of white
+    # respondents; its "South Africa" row only has LTO/IVR, so the two never clash
+    "south africa white": "South Africa",
+    "bonaire, saint eustatius and saba": "Bonaire, Sint Eustatius and Saba",
+    "saint martin (dutch part)": "Sint Maarten (Dutch part)",
+    # cities recorded in the country field of the email metadata
+    "bangalore": "India",
+    "changchun": "China",
+    "changsha": "China",
+    "são josé dos campos - sp": "Brazil",
+    "tehran": "Iran, Islamic Republic of",
+    "yogyakarta": "Indonesia",
+    "dr congo": "Congo, The Democratic Republic of the",
+    "congo (drc)": "Congo, The Democratic Republic of the",
+    "congo, dem. rep.": "Congo, The Democratic Republic of the",
+    "democratic republic congo": "Congo, The Democratic Republic of the",
+    "congo, rep.": "Congo",
+    "congo-brazzaville": "Congo",
+    "congo (congo-brazzaville)": "Congo",
 }
 
 
@@ -152,6 +200,22 @@ def _to_id(name: str) -> str:
     return s.strip("_")
 
 
+def _lookup(pc, name: str):
+    """pycountry record for ``name`` by exact match on its name, official or common
+    name, or code (also without a trailing note: "Czechia (Czech Republic)").
+    None when nothing matches; such names get an alias in COUNTRY_ALIASES.
+
+    No fuzzy search: it also matches provinces and regions, so it turned "Niger"
+    into Nigeria, "Kosovo" into Serbia and "Africa" into South Africa.
+    """
+    for candidate in dict.fromkeys((name, re.sub(r"\s*\(.*\)$", "", name))):
+        try:
+            return pc.countries.lookup(candidate)
+        except LookupError:
+            pass
+    return None
+
+
 def resolve(
     country_original: str,
     country_code_original: str | None = None,
@@ -177,7 +241,7 @@ def resolve(
     else:
         pc = _pycountry or pycountry
 
-    raw = (country_original or "").strip()
+    raw = html.unescape(country_original or "").strip()  # "TRINIDAD &amp; TOBAGO"
     if not raw:
         return ResolvedCountry("", None, "")
 
@@ -189,6 +253,12 @@ def resolve(
     valid_code = (
         len(code_orig) in (2, 3) and code_orig.isalpha()
     )
+
+    # A source code that is not ISO-shaped marks an aggregate or historical entity
+    # (OWID_AFR "Africa", OWID_KOS "Kosovo", WB_SSA, ...): never a country.
+    if code_orig and not valid_code:
+        name = canonical or raw
+        return ResolvedCountry(name, None, _to_id(name))
 
     # If source provided a code, use it only when pycountry recognizes it as ISO 3166-1.
     # Non-ISO codes (e.g. World Bank regions: EAS, EAP, MNA, MEA) must get country_code=None
@@ -212,15 +282,11 @@ def resolve(
         cid = _to_id(name)
         return ResolvedCountry(name, code_orig, cid)
 
-    # Resolve by name: alias first, then pycountry fuzzy
+    # Resolve by name: alias first, then exact pycountry match
     if canonical is None and pc:
-        try:
-            results = pc.countries.search_fuzzy(raw)
-            if results:
-                c = results[0]
-                canonical = c.name
-        except (LookupError, AttributeError):
-            pass
+        c = _lookup(pc, raw)
+        if c is not None:
+            canonical = c.name
 
     if canonical is None:
         canonical = raw.title()
@@ -229,15 +295,62 @@ def resolve(
     country_code = None
     if pc:
         for candidate in (canonical, raw):
-            try:
-                results = pc.countries.search_fuzzy(candidate)
-                if results:
-                    c = results[0]
-                    country_name = c.name or canonical
-                    country_code = c.alpha_3
-                    break
-            except (LookupError, AttributeError):
-                continue
+            c = _lookup(pc, candidate)
+            if c is not None:
+                country_name = c.name or canonical
+                country_code = c.alpha_3
+                break
 
     country_id = _to_id(country_name)
     return ResolvedCountry(country_name, country_code, country_id)
+
+
+# ISO3 -> short display name, for countries whose ISO name is long and that have
+# no pycountry ``common_name`` (which already covers e.g. Iran, South Korea, Bolivia).
+SHORT_NAMES: dict[str, str] = {
+    "BRN": "Brunei",
+    "COD": "DR Congo",
+    "FSM": "Micronesia",
+    "PSE": "Palestine",
+    "RUS": "Russia",
+    "SHN": "Saint Helena",
+    "TUR": "Turkey",
+    "VAT": "Vatican City",
+}
+
+
+@lru_cache(maxsize=None)
+def short_name(country: str) -> str:
+    """Short display name of a country, for figures and tables.
+
+    Resolves ``country`` (any variant, see `resolve`) and returns, in order: the
+    `SHORT_NAMES` override, pycountry's ``common_name`` ("Iran", "South Korea",
+    "Vietnam"), or the ISO name ("United States", "Czechia"). Names that are not
+    countries ("Multiple", a city that cannot be placed, ...) are returned unchanged.
+    """
+    code = resolve(country).country_code
+    if code is None:
+        return country
+    if code in SHORT_NAMES:
+        return SHORT_NAMES[code]
+    import pycountry
+    record = pycountry.countries.get(alpha_3=code)
+    return getattr(record, "common_name", None) or record.name
+
+
+def standardize_countries(names) -> "pd.DataFrame":
+    """One row per input value with the project-wide country identity.
+
+    Columns: ``country_original``, ``country_code`` (ISO 3166-1 alpha-3; None when
+    not a country), ``country_name`` (ISO name) and ``country_short`` (display
+    name, see `short_name`). Every file goes through this (or `resolve`), so join
+    tables on ``country_code`` and label figures with ``country_short``.
+    """
+    import pandas as pd
+
+    rows = []
+    for original in names:
+        r = resolve("" if pd.isna(original) else str(original))
+        rows.append((original, r.country_code, r.country_name if r.country_code else None,
+                     short_name(str(original)) if r.country_code else None))
+    return pd.DataFrame(rows, columns=["country_original", "country_code", "country_name", "country_short"])

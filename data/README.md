@@ -1,31 +1,19 @@
 # Data (data/)
 
-This directory contains all data files for the project, organized by source and type.
+Inputs of the project. Only this README is in git: the shareable files, including
+the README of each subfolder (what goes there, how it was obtained, whether it is
+shared), are on Zenodo (see "Data" in the top-level README); the survey files that
+identify people are not shared.
 
-## Structure
+| Folder | Contents | Shared |
+|---|---|---|
+| `external/country_indices/` | country-level indices from third-party sources (one subfolder per source; URLs and download dates in its README) | Zenodo, where the source's licence allows; otherwise download from the URL given |
+| `raw/openalex/` | OpenAlex institutions snapshot | Zenodo |
+| `raw/rankings/` | QS World University Rankings 2024 | see its README |
+| `survey/labels/` | question and answer texts of the survey | Zenodo |
+| `survey/responses/`, `survey/qualtrics_uploaded_files/`, `survey/respondents_metadata/`, `survey/target/` | survey responses and respondent / invited-author metadata | no (privacy) |
+| `cache/` | API caches (e.g. OpenAlex searches), rebuilt on demand | no |
+| `temp/` | scratch files, may be removed at any time | no |
 
-### raw/
-**Raw, immutable public data files**
-- Original data as they are downloaded or retrieved
-- Files in this directory are never modified
-- Should be treated as read-only
-- `openalex/`: OpenAlex institution data (CSV files)
-- `rankings/`: Institutional ranking data
-
-### survey/
-**Survey and questionnaire data (non-public)**
-- `qualtrics_uploaded_files/`: Response files uploaded from Qualtrics surveys
-  - Each subdirectory corresponds to a response ID (e.g., R_10wvZ3nLgVK3h5m)
-- `respondents_metadata/`: Metadata and information about survey respondents
-
-### temp/
-**Temporary data and working files**
-- Intermediate processing files
-- Temporary outputs during analysis
-- Files in this directory may be removed without warning
-
-## Important Notes
-- **Data files are typically not committed to git** (see .gitignore)
-- Large data files should be stored externally (e.g., cloud storage, data repositories)
-- See `data/raw/README.md` for instructions on how to obtain raw data
-- Document data sources, licenses, and preprocessing steps in appropriate subdirectories
+`_backups/` and `_dev/` folders hold superseded or experimental files and are never
+shared.

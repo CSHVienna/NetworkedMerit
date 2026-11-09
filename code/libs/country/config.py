@@ -498,20 +498,23 @@ COUNTRY_INDICES = [
         "description": "Gross domestic expenditures on R&D as % of GDP, covering business, government, higher education, and non-profit sectors.",
     },
 
-    # ----- WVS/EVS: Inglehart-Welzel World Cultural Map (wide, 2 value columns) -----
+    # ----- WVS/EVS: Inglehart-Welzel World Cultural Map (wide, 4 value columns) -----
     {
         "name": "inglehart_welzel",
-        "path": "wvs_evs/inglehart_welzel_map_wvs7.csv",
+        "path": "wvs_evs/F00016619-CulturalMapFinalEVSWVS_2023_latest_clean_augmented.csv",
         "parser": "csv",
         "format": "wide",
-        "columns": {"country": "country_name", "code": "iso3"},
+        "columns": {"country": "country_name", "code": "iso3", "year":"year"},
         "index_code_prefix": "wvs",
         "value_columns": [
-            {"col": "survival_vs_selfexpression", "index_name": "Survival vs. Self-Expression Values", "code": "survival_vs_selfexpression", "description": "WVS Wave 7 X-axis: negative = Survival values (economic/physical security, conformity), positive = Self-Expression values (autonomy, well-being, tolerance). Range approx. −2.5 to +3.5."},
-            {"col": "traditional_vs_secular", "index_name": "Traditional vs. Secular-Rational Values", "code": "traditional_vs_secular", "description": "WVS Wave 7 Y-axis: negative = Traditional values (religion, authority, national pride), positive = Secular-Rational values (rational/bureaucratic authority, post-materialist norms). Range approx. −2.5 to +2.0."},
+            {"col": "surv_selfexp", "index_name": "Survival vs. Self-Expression Values", "code": "survival_vs_selfexpression", "description": "Inglehart-Welzel cultural map X-axis (EVS/WVS 2023 release): negative = Survival values (economic/physical security, conformity), positive = Self-Expression values (autonomy, well-being, tolerance). Range approx. −2.2 to +3.1."},
+            {"col": "trad_secular", "index_name": "Traditional vs. Secular-Rational Values", "code": "traditional_vs_secular", "description": "Inglehart-Welzel cultural map Y-axis (EVS/WVS 2023 release): negative = Traditional values (religion, authority, national pride), positive = Secular-Rational values (rational/bureaucratic authority, post-materialist norms). Range approx. −2.2 to +1.6."},            
+            {"col": "welzel_secular", "index_name": "Welzel Secular Values", "code": "welzel_secular_values", "description": "Welzel's overall Secular Values index (WVS/EVS variable Y010, SACSECVAL): emphasis on secular over sacred orientations, combining defiance of authority, disbelief in religion, relativism and skepticism. Scale 0–1; higher = more secular. Observed range approx. 0.10 to 0.57."},
+            {"col": "welzel_emancipative", "index_name": "Welzel Emancipative Values", "code": "welzel_emancipative_values", "description": "Welzel's Emancipative Values index (WVS/EVS variable Y020, RESEMAVAL): emphasis on freedom of choice and equality of opportunities, combining autonomy, equality, choice and voice. Scale 0–1; higher = more emancipative. Observed range approx. 0.22 to 0.74."},
         ],
         "year": 2023,
-        "description": "Inglehart-Welzel World Cultural Map coordinates from WVS Wave 7 (2017–2022) and EVS Wave 5 (2017–2022). Two dimensions capturing cultural variation across societies.",
+        "description": "Inglehart-Welzel cultural map scores from the EVS/WVS 2023 release (latest available wave per country, 1996–2022). Four dimensions capturing cultural variation across societies.",
+
     },
 
     # ----- World Bank: Gini index -----
@@ -559,7 +562,7 @@ SOURCE_GROUPS: dict[str, tuple[str, str]] = {
     ),
     "wvs_evs": (
         "World Values Survey / European Values Study",
-        "Inglehart-Welzel World Cultural Map coordinates and cultural clusters (WVS Wave 7, 2023).",
+        "Inglehart-Welzel cultural map scores (traditional/secular, survival/self-expression, Welzel secular and emancipative values) and cultural clusters (EVS/WVS 2023 release).",
     ),
     "GLOBE": (
         "GLOBE",
@@ -614,11 +617,12 @@ MEMBERSHIP_VECTORS: list[dict[str, Any]] = [
     },
     {
         "name": "inglehart_welzel_cluster",
-        "path": "wvs_evs/inglehart_welzel_map_wvs7.csv",
+        "path": "wvs_evs/F00016619-CulturalMapFinalEVSWVS_2023_latest_clean_augmented.csv",
         "parser": "csv",
         "columns": {"country": "country_name", "code": "iso3"},
         "cluster_col": "cluster",
-        "description": "Cultural zone cluster from the Inglehart-Welzel World Cultural Map (WVS Wave 7, 2023).",
+        "description": "Cultural zone cluster from the Inglehart-Welzel World Cultural Map (IFFS 2023, WVS Wave 7 / EVS Wave 5).",
+
     },
 ]
 

@@ -153,6 +153,15 @@ class Qualtrics:
 
         raise ValueError(f"Survey not found by exact name match: {survey_name!r}")
 
+    def get_question(self, survey_id: str, question_id: str) -> Dict[str, Any]:
+        """
+        One question's definition (DataExportTag, QuestionType, Choices,
+        ChoiceOrder, Answers, RecodeValues, ...). Unlike the whole survey
+        definition, this stays under the 16 MB API response limit.
+        """
+        url = f"{self.config.api_base}/survey-definitions/{survey_id}/questions/{question_id}"
+        return self._get_json(url)["result"]
+
     # -------------------------
     # Response export
     # -------------------------

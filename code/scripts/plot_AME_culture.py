@@ -23,7 +23,10 @@ from csv import Error
 import itertools
 
 import matplotlib.pyplot as plt
+import matplotlib.transforms as mtransforms
 import numpy as np
+from matplotlib.collections import LineCollection
+from matplotlib.colors import LinearSegmentedColormap, Normalize, TwoSlopeNorm
 from matplotlib.lines import Line2D
 import seaborn as sns
 
@@ -93,6 +96,12 @@ _SUFFIX_LINESTYLES = {
     "-":  "--",                         # dashed
     "--": "--"                          # dashed
 }
+
+# Diverging scale used for the cultural dimensions in the country maps
+# (2_country_indices_maps.ipynb): low pole (particularistic / individualistic /
+# egalitarian / secular) -> neutral at z=0 -> high pole (universalistic /
+# collectivistic / hierarchical / traditional).
+_CULTURE_COLORS = ("#9D7116", "#E6CF8F", "#E8E7E2", "#C5B7D8", "#523381")
 
 def _resolve(mapping, key):
     """Look a key up in an optional rename mapping, falling back to the key."""
@@ -166,6 +175,12 @@ def plot_ame(
     show_ci=True,
     ci_alpha=0.3,
     zero_line=True,             # draw the horizontal reference line at y=0
+    random_line=None,           # y value of a dashed "random" reference line
+                                # (e.g. 0.5 for a coin flip); None = no line
+    culture_colors=None,        # list of colors for a gradient strip under
+                                # each x-axis (low pole -> high pole, neutral at
+                                # x=0); None = no strip
+    culture_strip_height=6.0,   # strip height, in points
     figsize=(16, 7),
     ncols=None,
     sort_x=True,
@@ -372,6 +387,9 @@ def plot_ame(
 
         if zero_line:
             ax.axhline(0, color="0.55", linewidth=0.9, zorder=0)
+        if random_line is not None:
+            ax.axhline(random_line, color="0.35", linewidth=1.1,
+                       linestyle=(0, (5, 3)), zorder=0)
         ax.set_title(_resolve(subplot_titles, sp), fontsize=title_fs,
                      fontweight="bold", pad=10)
         # x label: per-subplot mapping or a single shared string
@@ -384,6 +402,9 @@ def plot_ame(
         ax.tick_params(labelsize=13 * font_scale)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
+        if culture_colors:
+            _draw_culture_strip(ax, culture_colors, culture_strip_height,
+                                vmin=sub[x_col].min(), vmax=sub[x_col].max())
 
         if line_ids and anchors:
             # the ID fades with its line, so a hidden line has no label left
@@ -543,6 +564,50 @@ def _annotate_line_ids(ax, anchors, pos, fontsize, faded_alpha=0.4):
                             lw=0.7, alpha=0.7 * alpha,
                             shrinkA=0, shrinkB=2),
         )
+
+
+def _draw_culture_strip(ax, colors, height_pts=6.0, gap_pts=1.5, n=400,
+                        vmin=None, vmax=None):
+    """Gradient strip just below the x-axis showing the dimension's colors.
+
+    Same color rule as the country maps (`libs.visuals.maps._color_mapping`):
+    the end colors sit at `vmin`/`vmax` (default: the x-limits; pass the data
+    range to match the maps, whose range is the country min/max) and the
+    neutral color is pinned to x=0, each side stretched independently. The
+    strip spans the full x-limits, so the axis margins beyond the data range
+    take the end colors. It is drawn as a thick
+    line collection whose y is offset in *points* below the axis, so its size
+    does not depend on the final layout; the tick labels are pushed down by
+    the same amount to make room for it.
+    """
+    fig = ax.figure
+    x0, x1 = ax.get_xlim()
+    cmap = LinearSegmentedColormap.from_list("culture", colors)
+    vmin = x0 if vmin is None else vmin
+    vmax = x1 if vmax is None else vmax
+    norm = (TwoSlopeNorm(vcenter=0, vmin=vmin, vmax=vmax) if vmin < 0 < vmax
+            else Normalize(vmin=vmin, vmax=vmax, clip=True))
+
+    # the strip starts below the (outward) tick marks
+    ticks = ax.xaxis.get_major_ticks()
+    tick_len = ticks[0].tick1line.get_markersize() if ticks else 3.5
+    offset = tick_len + gap_pts + height_pts / 2
+    trans = (mtransforms.blended_transform_factory(ax.transData, ax.transAxes)
+             + mtransforms.ScaledTranslation(0, -offset / 72,
+                                             fig.dpi_scale_trans))
+
+    xs = np.linspace(x0, x1, n + 1)
+    segments = [[(a, 0), (b, 0)] for a, b in zip(xs[:-1], xs[1:])]
+    strip = LineCollection(
+        segments, colors=cmap(norm((xs[:-1] + xs[1:]) / 2)),
+        linewidths=height_pts, capstyle="butt", transform=trans,
+        clip_on=False, zorder=0,
+    )
+    ax.add_collection(strip, autolim=False)
+    ax.set_xlim(x0, x1)                         # keep the strip edge-to-edge
+    ax.tick_params(axis="x",
+                   pad=plt.rcParams["xtick.major.pad"] + 2 * gap_pts
+                   + height_pts)
 
 
 def _derive_supergroup_styles(supergroups, supergroup_colors, linestyles,
@@ -995,47 +1060,49 @@ def _build_grouped_legend(
 # ---------------------------------------------------------------------------
 # Demo / convenience loader for this project's three cultural-index tables.
 # ---------------------------------------------------------------------------
-def load_combined(tables_dir=None):
-    """Stack the three *_plot.csv tables into one tidy frame with the column
-    names `plot_ame` expects (index_name, cultural_index, conf_low, conf_high).
-    """
-    import pandas as pd
-    from pathlib import Path
+# Legacy loader for the old *_plot.csv tables (uni/col/pdi); replaced by
+# `load_combined_pred`, which reads the fig3 files passed on the command line.
+# def load_combined(tables_dir=None):
+#     """Stack the three *_plot.csv tables into one tidy frame with the column
+#     names `plot_ame` expects (index_name, cultural_index, conf_low, conf_high).
+#     """
+#     import pandas as pd
+#     from pathlib import Path
+#
+#     if tables_dir is None:
+#         raise ValueError("tables_dir cannot be empty")
+#
+#     tables_dir = Path(tables_dir)
+#     spec = {
+#         "uni_plot.csv": ("Universalism", "universalism_index"),
+#         "col_plot.csv": ("Collectivism", "hofstede_collectivism"),
+#         "pdi_plot.csv": ("Power distance", "hofstede_pdi"),
+#     }
+#     frames = []
+#     for fname, (index_name, xcol) in spec.items():
+#         d = pd.read_csv(tables_dir / fname)
+#         d = d.rename(columns={
+#             xcol: "cultural_index",
+#             "conf.low": "conf_low",
+#             "conf.high": "conf_high",
+#         })
+#         d["index_name"] = index_name
+#         frames.append(d)
+#     return pd.concat(frames, ignore_index=True)
 
-    if tables_dir is None:
-        raise ValueError("tables_dir cannot be empty")
-    
-    tables_dir = Path(tables_dir)
-    spec = {
-        "uni_plot.csv": ("Universalism", "universalism_index"),
-        "col_plot.csv": ("Collectivism", "hofstede_collectivism"),
-        "pdi_plot.csv": ("Power distance", "hofstede_pdi"),
-    }
-    frames = []
-    for fname, (index_name, xcol) in spec.items():
-        d = pd.read_csv(tables_dir / fname)
-        d = d.rename(columns={
-            xcol: "cultural_index",
-            "conf.low": "conf_low",
-            "conf.high": "conf_high",
-        })
-        d["index_name"] = index_name
-        frames.append(d)
-    return pd.concat(frames, ignore_index=True)
 
-
-# Per cultural index: (display name, x column in the *_v2.csv, file prefix used
-# by both the *_v2.csv predictions and the *_pvalue.csv significance tables).
-_PRED_SPEC = {
-    "uni": ("Universalism", "universalism_index"),
-    "col": ("Collectivism", "collectivism_index"),
-    "pdi": ("Power distance", "powerdistance_index"),
-    "wvs": ("Traditionalism", "wvs_traditional_vs_secular_z"),
+# fig3 `panel` value -> display name used as the subplot key.
+_PANELS = {
+    "a_universalism": "Universalism",
+    "b_collectivism": "Collectivism",
+    "c_power_distance": "Power distance",
+    "d_traditionalism": "Traditionalism",
 }
 
 
 def _parse_pvalue(value):
-    """Parse the `p` column of a *_pvalue.csv (e.g. "0.035" or "< .001").
+    """Parse the `p` column of fig3_pvalues_all_panels.csv (e.g. "0.035" or
+    "< .001").
 
     Threshold strings like "< .001" are returned as the (already significant)
     upper bound; anything unparseable becomes NaN.
@@ -1048,51 +1115,63 @@ def _parse_pvalue(value):
         return float("nan")
 
 
-def load_combined_pred(tables_dir, alpha=0.05):
-    """Stack the three *_v2.csv prediction tables into one tidy frame, adding a
-    boolean ``_significant`` column from the matching *_pvalue.csv (p < ``alpha``,
-    matched on the contrast label). All contrasts are kept; the caller decides
-    how to render the non-significant ones. Output columns match what `plot_ame`
-    expects (index_name, cultural_index, conf_low, conf_high, facet_label,
-    contrast_label).
+def load_combined_pred(values_file, pvalues_file, alpha=0.05):
+    """Read the fig3 predicted-probability table ``values_file`` (one row per
+    panel, x value and contrast) and add a boolean ``_significant`` column from
+    the fig3 p-value table ``pvalues_file`` (p < ``alpha``, matched on panel +
+    contrast label).
+
+    All contrasts are kept; the caller decides how to render the
+    non-significant ones. Output columns match what `plot_ame` expects
+    (index_name, cultural_index, conf_low, conf_high, facet_label,
+    contrast_label), plus ``x_axis`` (the axis label given in the file).
     """
     import pandas as pd
     from pathlib import Path
 
-    if tables_dir is None:
-        raise ValueError("tables_dir cannot be empty")
+    # if tables_dir is None:
+    #     raise ValueError("tables_dir cannot be empty")
+    #
+    # tables_dir = Path(tables_dir)
+    # pred = pd.read_csv(tables_dir / values_file)
+    # pval = pd.read_csv(tables_dir / pvalues_file)
+    if values_file is None or pvalues_file is None:
+        raise ValueError("values_file and pvalues_file cannot be empty")
 
-    tables_dir = Path(tables_dir)
-    frames = []
-    for prefix, (index_name, xcol) in _PRED_SPEC.items():
-        # only load metrics whose prediction table is present -- so the plot
-        # gracefully falls back to 3 columns when e.g. the WVS files are absent.
-        if not (tables_dir / f"{prefix}_v5.csv").exists():
-            continue
-        pred = pd.read_csv(tables_dir / f"{prefix}_v5.csv")
-        # fail loudly on a mismatched x column: without this the rename is a
-        # silent no-op, `cultural_index` ends up all-NaN after the concat, and
-        # the panel renders empty with no error.
-        if xcol not in pred.columns:
-            raise KeyError(
-                f"{prefix}_v5.csv has no x column {xcol!r}; "
-                f"available: {list(pred.columns)}"
-            )
-        pred = pred.rename(columns={
-            xcol: "cultural_index",
-            "conf.low": "conf_low",
-            "conf.high": "conf_high",
-        })
-        pred["index_name"] = index_name
+    values_file, pvalues_file = Path(values_file), Path(pvalues_file)
+    pred = pd.read_csv(values_file)
+    pval = pd.read_csv(pvalues_file)
 
-        # significant contrasts for this index, matched on the contrast label
-        pval = pd.read_csv(tables_dir / f"{prefix}_pvalue.csv")
-        pval["_p"] = pval["p"].map(_parse_pvalue)
-        significant = set(pval.loc[pval["_p"] < alpha, "Contrast"])
-        pred["_significant"] = pred["contrast_label"].isin(significant)
+    unknown = set(pred["panel"]) - set(_PANELS)
+    if unknown:
+        raise KeyError(f"{values_file.name} has unknown panels {sorted(unknown)}; "
+                       f"expected {list(_PANELS)}")
 
-        frames.append(pred)
-    return pd.concat(frames, ignore_index=True)
+    # significant contrasts per panel. The p-value table names predictors
+    # differently from `facet_label` (e.g. "Work experience" vs "Seniority"),
+    # but contrast labels are unique within a panel, so match on those.
+    pval["_p"] = pval["p"].map(_parse_pvalue)
+    significant = set(
+        pval.loc[pval["_p"] < alpha, ["panel", "Contrast"]]
+        .itertuples(index=False, name=None)
+    )
+    missing = (set(zip(pred["panel"], pred["contrast_label"]))
+               - set(zip(pval["panel"], pval["Contrast"])))
+    if missing:
+        print(f"warning: no p-value for {sorted(missing)}; drawn as "
+              "non-significant")
+    pred["_significant"] = [
+        (panel, contrast) in significant
+        for panel, contrast in zip(pred["panel"], pred["contrast_label"])
+    ]
+
+    pred = pred.rename(columns={
+        "x": "cultural_index",
+        "conf.low": "conf_low",
+        "conf.high": "conf_high",
+    })
+    pred["index_name"] = pred["panel"].map(_PANELS)
+    return pred
 
 
 # Legend renames (data facet key -> label). `_GROUP_LABELS_LEVEL` additionally
@@ -1102,12 +1181,14 @@ def load_combined_pred(tables_dir, alpha=0.05):
 # seniority sit low -- those are the "signal present" levels, and both reduce
 # the probability of selection).
 _GROUP_LABELS = {
+    "Broker advantages": "Broker advantage",
+    "Chaperone effects": "Chaperone effect",
     "Cumulative advantage": "Rich-get-richer",
     "Guilt by association": "Guilt-by-association",
 }
 _GROUP_LABELS_LEVEL = {
-    "Broker advantages": "Broker advantages (referred)",
-    "Chaperone effects": "Chaperone effects (prestigious co-author)",
+    "Broker advantages": "Broker advantage (referred)",
+    "Chaperone effects": "Chaperone effect (prestigious co-author)",
     "Guilt by association": "Guilt-by-association (unethical co-author)",
     "Gender homophily": "Gender homophily (same gender)",
     "Location homophily": "Location homophily (same country)",
@@ -1117,13 +1198,22 @@ _GROUP_LABELS_LEVEL = {
 }
 
 
-def run(tables_dir, fn_out, plot_type="ame", font_scale=1.0, bipolar=False,
-        level_labels=False, values_to_show="positive",
-        nonsignificant_alpha=0.2):
-    if plot_type == "pred":
-        df = load_combined_pred(tables_dir)
-    else:
-        df = load_combined(tables_dir)
+TITLE = "Predicted probability of selection across cultural dimensions"
+
+
+def run(values_file, pvalues_file, out_dir, version, exts=("pdf",),
+        plot_type="pred", font_scale=1.0,
+        bipolar=False, level_labels=False, values_to_show="positive",
+        nonsignificant_alpha=0.2, alpha=0.05, show_random=False,
+        show_culture_colors=False):
+    # if plot_type == "pred":
+    #     df = load_combined_pred(tables_dir, alpha=alpha)
+    # else:
+    #     df = load_combined(tables_dir)
+    if plot_type != "pred":
+        raise ValueError("only plot_type='pred' is supported; the legacy 'ame' "
+                         "loader (load_combined) is commented out")
+    df = load_combined_pred(values_file, pvalues_file, alpha=alpha)
 
     # Once more than one contrast per signal is drawn, the legend already names
     # every contrast (one row per line, with its signed ID), so the "(referred)"
@@ -1141,21 +1231,29 @@ def run(tables_dir, fn_out, plot_type="ame", font_scale=1.0, bipolar=False,
     figsize = (20, 7.5) if wide else (16, 6)
 
     # x-axis labels. Default: the raw index name. When ``bipolar`` is on, show
-    # both poles of each dimension with an arrow pointing toward higher values
-    # (x increases left to right), so the reader can read direction directly.
+    # both poles of each dimension (low, high) with an arrow pointing left to
+    # right, so the reader can read direction directly.
     if bipolar:
-        x_label = {
-            "Universalism": r"particularistic $\rightarrow$ universalistic",
-            "Collectivism": r"individualistic $\rightarrow$ collectivistic",
-            "Power distance": r"low $\rightarrow$ high power distance",
-            "Traditionalism": r"traditional $\rightarrow$ secular",
+        poles = {
+            "Universalism": ("particularistic", "universalistic"),
+            "Collectivism": ("individualistic", "collectivistic"),
+            "Power distance": ("low", "high power distance"),
+            "Traditionalism": ("secular", "traditional"),
         }
+        x_label = {name: rf"{low} $\rightarrow$ {high}"
+                   for name, (low, high) in poles.items()}
+    elif "x_axis" in df:
+        # the fig3 table names its own axes, e.g.
+        # "Universalism (z; higher = more universalistic)" -- broken before
+        # the parenthesis so neighbouring labels don't run into each other
+        x_label = {name: str(label).replace(" (", "\n(", 1)
+                   for name, label in zip(df["index_name"], df["x_axis"])}
     else:
         x_label = {
             "Universalism": "Universalism index",
             "Collectivism": "Hofstede collectivism",
             "Power distance": "Hofstede power-distance",
-            "Traditionalism": "WVS Traditional Values",
+            "Traditionalism": "Traditionalism index",
         }
 
     fig, _ = plot_ame(
@@ -1217,28 +1315,68 @@ def run(tables_dir, fn_out, plot_type="ame", font_scale=1.0, bipolar=False,
         # drop the y=0 reference line (it would squash the axis).
         y_label="Predicted probability" if plot_type == "pred" else "AME",
         zero_line=plot_type != "pred",
+        random_line=0.5 if show_random else None,
+        culture_colors=_CULTURE_COLORS if show_culture_colors else None,
         figsize=figsize,
         legend_loc=legend_loc,
         font_scale=font_scale,
     )
-    fig.savefig(fn_out, dpi=600, bbox_inches="tight")
-    print("saved", fn_out)
+    # PNGs get a title (above the top legend, if any); PDFs (paper) do not
+    title = fig.suptitle(TITLE, y=1.0, va="bottom", fontsize=19 * font_scale)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for ext in exts:
+        title.set_visible(ext == "png")
+        tag = f"_v{version}" if version else ""
+        fn_out = out_dir / f"{plot_type}_supergroups_RQ2-5{tag}.{ext}"
+        fig.savefig(fn_out, dpi=600, bbox_inches="tight")
+        print("saved", fn_out)
 
 if __name__ == "__main__":
     import argparse
     from pathlib import Path
 
-    parser = argparse.ArgumentParser(description=__doc__)
+    # repo root: <root>/code/scripts/plot_AME_culture.py
+    root = Path(__file__).resolve().parents[2]
+
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    # parser.add_argument(
+    #     "--type", dest="plot_type", choices=("ame", "pred"), default="pred",
+    #     help="pred (default): read fig3_values_all_panels.csv predictions "
+    #          "(conf.low/conf.high as CI bands), faded where "
+    #          "fig3_pvalues_all_panels.csv is not significant. "
+    #          "ame: read legacy *_plot.csv marginal effects.",
+    # )
     parser.add_argument(
-        "--type", dest="plot_type", choices=("ame", "pred"), default="ame",
-        help="ame: read *_plot.csv marginal effects (default). "
-             "pred: read *_v5.csv predictions filtered by *_pvalue.csv.",
+        "--type", dest="plot_type", choices=("pred",), default="pred",
+        help="pred (default, only option): predicted probabilities from "
+             "--values-file (conf.low/conf.high as CI bands), faded where "
+             "--pvalues-file is not significant. The legacy 'ame' type "
+             "(*_plot.csv) is disabled.",
+    )
+    # parser.add_argument(
+    #     "--tables-dir",
+    #     default=root / "results" / "tables",
+    # )
+    parser.add_argument(
+        "--values-file", required=True,
+        help="CSV with the predicted values per panel/x/contrast, e.g. "
+             "results/effects/fig3_values_all_panels.csv",
     )
     parser.add_argument(
-        "--tables-dir",
-        default="/code/espinl/PerceptionNetworkFairness/results/tables",
+        "--pvalues-file", required=True,
+        help="CSV with the p-value per panel/contrast, e.g. "
+             "results/effects/fig3_pvalues_all_panels.csv",
     )
-    parser.add_argument("--out", default=None, help="output figure path")
+    parser.add_argument(
+        "--out-dir", type=Path,
+        default=root / "plots" / "predprob_culture",
+        help="output folder; files are named "
+             "<type>_supergroups_RQ2-5[_v<version>].<ext>",
+    )
+    parser.add_argument("--version", default=None,
+                        help="version tag in the output name (none by default)")
+    parser.add_argument("--ext", nargs="+", default=["pdf"],
+                        help="figure formats (png gets a title, pdf does not)")
     parser.add_argument(
         "--font-scale", type=float, default=1.0,
         help="multiply every font size (titles, axis labels, ticks, legend, "
@@ -1273,20 +1411,34 @@ if __name__ == "__main__":
              "0 hides them entirely, 1 draws them like the significant ones. "
              "Only applies with --type pred (which reads the p-values).",
     )
+    parser.add_argument(
+        "--alpha", type=float, default=0.05,
+        help="significance threshold: a contrast with p < alpha is drawn "
+             "opaque, otherwise faded to --nonsignificant-alpha.",
+    )
+    parser.add_argument(
+        "--show-random", "--show_random", dest="show_random",
+        action="store_true",
+        help="draw a dashed reference line at y=0.5 (random choice).",
+    )
+    parser.add_argument(
+        "--show-culture-colors", "--show_culture_colors",
+        dest="show_culture_colors", action="store_true",
+        help="draw the cultural-dimension color gradient (as in the country "
+             "maps: low pole brown, neutral grey at 0, high pole purple) "
+             "under each x-axis.",
+    )
     args = parser.parse_args()
 
     sns.set_context('paper', 1.5)
 
-    version = 14
-    default_out = {
-        "ame": f"results/ame/ame_supergroups_RQ2-5_v{version}.pdf",
-        "pred": f"results/ame/pred_supergroups_RQ2-5_v{version}.pdf",
-    }[args.plot_type]
-    root = Path("/code/espinl/PerceptionNetworkFairness")
-    fn_out = Path(args.out) if args.out else root / default_out
-
-    run(args.tables_dir, fn_out, plot_type=args.plot_type,
+    # run(args.tables_dir, fn_out, plot_type=args.plot_type,
+    run(args.values_file, args.pvalues_file, args.out_dir, args.version,
+        exts=args.ext, plot_type=args.plot_type,
         font_scale=args.font_scale, bipolar=args.bipolar,
         level_labels=args.level_labels,
         values_to_show=args.values_to_show,
-        nonsignificant_alpha=args.nonsignificant_alpha)
+        nonsignificant_alpha=args.nonsignificant_alpha,
+        alpha=args.alpha,
+        show_random=args.show_random,
+        show_culture_colors=args.show_culture_colors)
