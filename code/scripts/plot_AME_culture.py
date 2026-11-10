@@ -110,6 +110,229 @@ def _resolve(mapping, key):
     return mapping.get(key, key)
 
 
+def _draw_x_reference(ax, ref, fontsize, color="0.35"):
+    """Shade the x range [ref["low"], ref["high"]] and draw vertical lines at
+    low (dashed), mean (solid) and high (dashed), labelled "-1 SD", "M",
+    "+1 SD" just inside the top of the axes.
+
+    The x limits are kept as they are: a point outside them (an extrapolation,
+    e.g. collectivism's -1 SD) is not drawn; its label is pinned to that edge
+    with an arrow pointing outwards and its value spelled out.
+    """
+    x0, x1 = ax.get_xlim()
+    trans = mtransforms.blended_transform_factory(ax.transData, ax.transAxes)
+    ax.axvspan(max(ref["low"], x0), min(ref["high"], x1),
+               color=color, alpha=0.08, linewidth=0, zorder=0)
+    for key, text, ls in (("low", r"$-1$ SD", (0, (4, 3))),
+                          ("mean", r"$M$", "-"),
+                          ("high", r"$+1$ SD", (0, (4, 3)))):
+        x = ref[key]
+        if x0 <= x <= x1:
+            ax.axvline(x, color=color, linewidth=1.0, linestyle=ls, zorder=0)
+            ax.text(x, 0.99, text, transform=trans, ha="center", va="top",
+                    fontsize=fontsize, color=color,
+                    bbox=dict(facecolor="white", edgecolor="none", pad=1.0))
+        else:                     # outside the plotted range: pin to the edge,
+            left = x < x0         # one line lower so it can't hide the M label
+            ax.text(x0 if left else x1, 0.94,
+                    (rf"$\leftarrow$ {text} (${x:.2f}$)" if left
+                     else rf"{text} (${x:.2f}$) $\rightarrow$"),
+                    transform=trans, ha="left" if left else "right",
+                    va="top", fontsize=fontsize, color=color,
+                    bbox=dict(facecolor="white", edgecolor="none", pad=1.0))
+    ax.set_xlim(x0, x1)
+
+
+def _draw_x_reference_brackets(ax, ref, fontsize, color="0.35",
+                               y_top=0.955, y_bottom=0.045, tick=0.03):
+    """Lighter alternative to `_draw_x_reference`: two horizontal brackets
+    spanning [ref["low"], ref["high"]] -- one near the top of the axes with
+    its end ticks pointing down, one near the bottom pointing up -- so the
+    curves sit between them. A short tick on each bracket marks the mean.
+    Labels "-1 SD", "M", "+1 SD" sit just above the top bracket.
+
+    An end outside the x limits (e.g. collectivism's -1 SD) is clipped at the
+    edge with an outward arrowhead instead of an end tick, and its value is
+    spelled out below the top bracket.
+    """
+    x0, x1 = ax.get_xlim()
+    trans = mtransforms.blended_transform_factory(ax.transData, ax.transAxes)
+    lo, m, hi = ref["low"], ref["mean"], ref["high"]
+    a, b = max(lo, x0), min(hi, x1)
+    style = dict(color=color, linewidth=1.2, transform=trans, clip_on=False,
+                 zorder=4, solid_capstyle="butt")
+    for y, d in ((y_top, -tick), (y_bottom, tick)):   # d: tick direction
+        ax.plot([a, b], [y, y], **style)
+        if x0 <= m <= x1:                              # mean: half-length tick
+            ax.plot([m, m], [y, y + d / 2], **style)
+        for x, edge, marker in ((lo, a, "<"), (hi, b, ">")):
+            if x0 <= x <= x1:
+                ax.plot([x, x], [y, y + d], **style)
+            else:
+                ax.plot([edge], [y], marker=marker, markersize=5,
+                        color=color, transform=trans, clip_on=False, zorder=4)
+
+    for key, text in (("low", r"$-1$ SD"), ("mean", r"$M$"),
+                      ("high", r"$+1$ SD")):
+        x = ref[key]
+        if x0 <= x <= x1:
+            ax.text(x, y_top + 0.008, text, transform=trans, ha="center",
+                    va="bottom", fontsize=fontsize, color=color)
+        else:
+            left = x < x0
+            ax.text(x0 if left else x1, y_top - tick - 0.01,
+                    rf"{text} (${x:.2f}$)", transform=trans,
+                    ha="left" if left else "right", va="top",
+                    fontsize=fontsize, color=color, zorder=5,
+                    bbox=dict(facecolor="white", edgecolor="none", pad=1.0,
+                              alpha=0.7))   # curves stay visible behind it
+    ax.set_xlim(x0, x1)
+
+
+def _strip_offset_pts(ax, height_pts, gap_pts):
+    """Distance (points) from the x-axis down to the centre of the culture
+    strip, exactly as `_draw_culture_strip` places it."""
+    ticks = ax.xaxis.get_major_ticks()
+    tick_len = ticks[0].tick1line.get_markersize() if ticks else 3.5
+    return tick_len + gap_pts + height_pts / 2
+
+
+def _draw_x_reference_strip(ax, ref, height_pts=6.0, gap_pts=1.5,
+                            color="0.1", linewidth=2.0, overhang_pts=2.5,
+                            arm_pts=3.5):
+    """Third style for the respondent mean +- 1 SD: drawn on the culture
+    strip only, so the plotting area stays clean. A square bracket "[" at
+    ref["low"] and "]" at ref["high"], each a bit taller than the strip
+    (`overhang_pts` above and below) with short arms (`arm_pts`) pointing
+    inwards, and a thin tick through the strip at ref["mean"].
+
+    An end outside the x limits (e.g. collectivism's -1 SD) gets an outward
+    arrowhead at the edge instead of a bracket. Call after
+    `_draw_culture_strip` with the same `height_pts` / `gap_pts`.
+    """
+    from matplotlib.path import Path as MPath
+
+    fig = ax.figure
+    x0, x1 = ax.get_xlim()
+    centre = _strip_offset_pts(ax, height_pts, gap_pts)
+    # x in data, y on the strip centre (fixed points below the axis)
+    on_strip = (mtransforms.blended_transform_factory(ax.transData,
+                                                      ax.transAxes)
+                + mtransforms.ScaledTranslation(0, -centre / 72,
+                                                fig.dpi_scale_trans))
+    half = height_pts / 2 + overhang_pts
+
+    def shape(verts, size_pts, lw):
+        # a custom marker is drawn in points around its data position;
+        # matplotlib scales the path so its largest |coordinate| maps to
+        # markersize / 2, hence the path is given in points and
+        # markersize = 2 * max |coordinate|
+        return dict(marker=MPath(verts), markersize=2 * size_pts,
+                    markerfacecolor="none", markeredgecolor=color,
+                    markeredgewidth=lw, linestyle="none",
+                    transform=on_strip, clip_on=False, zorder=5)
+
+    lo, m, hi = ref["low"], ref["mean"], ref["high"]
+    for x, d, marker, edge in ((lo, 1, "<", x0), (hi, -1, ">", x1)):
+        if x0 <= x <= x1:       # d = +1: "[" (arms right), -1: "]"
+            verts = [(d * arm_pts, half), (0, half), (0, -half),
+                     (d * arm_pts, -half)]
+            ax.plot([x], [0], **shape(verts, max(half, arm_pts), linewidth))
+        else:                   # outside the axis: outward arrowhead
+            ax.plot([edge], [0], marker=marker, markersize=2.8 * linewidth,
+                    color=color, transform=on_strip, clip_on=False,
+                    zorder=5, linestyle="none")
+    if x0 <= m <= x1:           # mean: thin tick through the strip
+        hs = height_pts / 2
+        ax.plot([m], [0], **shape([(0, hs), (0, -hs)], hs, 0.6 * linewidth))
+    # the brackets stick out below the strip: give the tick labels room
+    ax.tick_params(axis="x",
+                   pad=plt.rcParams["xtick.major.pad"] + 2 * gap_pts
+                   + height_pts + overhang_pts + linewidth)
+    ax.set_xlim(x0, x1)
+
+
+def _draw_x_reference_box(ax, ref, height_pts=6.0, gap_pts=1.5,
+                          color="0.15", linewidth=1.2, pad_pts=0.6):
+    """Fourth style for the respondent mean +- 1 SD, also only on the
+    culture strip: a rectangle outlines the part of the strip from
+    ref["low"] to ref["high"], and a small notch (a downward triangle on the
+    top edge) marks ref["mean"].
+
+    An end outside the x limits (e.g. collectivism's -1 SD) leaves the box
+    open on that side, with an outward arrowhead at the edge. Call after
+    `_draw_culture_strip` with the same `height_pts` / `gap_pts`.
+    """
+    fig = ax.figure
+    x0, x1 = ax.get_xlim()
+    centre = _strip_offset_pts(ax, height_pts, gap_pts)
+    half = height_pts / 2 + pad_pts
+
+    def at(pts_below_axis):     # x in data, y = fixed points below the axis
+        return (mtransforms.blended_transform_factory(ax.transData,
+                                                      ax.transAxes)
+                + mtransforms.ScaledTranslation(0, -pts_below_axis / 72,
+                                                fig.dpi_scale_trans))
+
+    top, mid, bot = at(centre - half), at(centre), at(centre + half)
+    lo, m, hi = ref["low"], ref["mean"], ref["high"]
+    a, b = max(lo, x0), min(hi, x1)
+    style = dict(color=color, linewidth=linewidth, clip_on=False, zorder=5,
+                 solid_capstyle="projecting")
+    for tr in (top, bot):
+        ax.plot([a, b], [0, 0], transform=tr, **style)
+    for x, edge, marker in ((lo, a, "<"), (hi, b, ">")):
+        if x0 <= x <= x1:       # closed end: vertical edge of the box (its
+            # ends live in different transforms: draw as an annotation)
+            ax.annotate("", xy=(x, 0), xycoords=bot, xytext=(x, 0),
+                        textcoords=top,
+                        arrowprops=dict(arrowstyle="-", color=color,
+                                        linewidth=linewidth,
+                                        shrinkA=0, shrinkB=0),
+                        annotation_clip=False, zorder=5)
+        else:                   # open end: arrowhead pointing outwards
+            ax.plot([edge], [0], marker=marker, markersize=4.5, color=color,
+                    transform=mid, clip_on=False, zorder=5)
+    if x0 <= m <= x1:
+        ax.plot([m], [0], marker="v", markersize=4.5, color=color,
+                transform=top, clip_on=False, zorder=6,
+                markeredgewidth=0)
+    # the box sticks out a little below the strip: give the tick labels room
+    ax.tick_params(axis="x",
+                   pad=plt.rcParams["xtick.major.pad"] + 2 * gap_pts
+                   + height_pts + 2 * pad_pts + linewidth)
+    ax.set_xlim(x0, x1)
+
+
+def respondent_sd_range(country_file, index_cols=None):
+    """Respondent-weighted mean +- 1 SD of each cultural index, as used for the
+    Low / Mean / High columns of the SI predicted-probability tables.
+
+    Each country in ``country_file`` (fig3_country_indices.csv) is weighted by
+    its ``n_respondents``; countries without a value are dropped. Returns
+    ``{index_name: {"low", "mean", "high"}}`` keyed like ``_PANELS`` values.
+    """
+    import pandas as pd
+
+    if index_cols is None:
+        index_cols = {
+            "Universalism": "universalism_index",
+            "Collectivism": "collectivism_index",
+            "Power distance": "powerdistance_index",
+            "Traditionalism": "traditionalism_index",
+        }
+    countries = pd.read_csv(country_file)
+    out = {}
+    for name, col in index_cols.items():
+        d = countries.dropna(subset=[col])
+        x = d[col].to_numpy(float)
+        w = d["n_respondents"].to_numpy(float)
+        m = np.average(x, weights=w)
+        sd = np.sqrt(np.sum(w * (x - m) ** 2) / (w.sum() - 1))
+        out[name] = {"low": m - sd, "mean": m, "high": m + sd}
+    return out
+
+
 def plot_ame(
     data,
     *,
@@ -181,6 +404,19 @@ def plot_ame(
                                 # each x-axis (low pole -> high pole, neutral at
                                 # x=0); None = no strip
     culture_strip_height=6.0,   # strip height, in points
+    x_reference=None,           # {subplot_value: {"low": .., "mean": ..,
+                                # "high": ..}} -> shade [low, high] and draw
+                                # vertical lines at low / mean / high (e.g. the
+                                # respondent mean +- 1 SD used in the SI
+                                # tables); None = nothing drawn
+    x_reference_style="shade",  # "shade": shaded band + vertical lines.
+                                # "brackets": a bracket at the top (ticks
+                                # down) and one at the bottom (ticks up)
+                                # "strip": only on the culture strip,
+                                # "[" at low, "]" at high, tick at mean.
+                                # "box": only on the culture strip, a
+                                # rectangle from low to high, notch at mean.
+                                # strip / box need culture_colors
     figsize=(16, 7),
     ncols=None,
     sort_x=True,
@@ -390,6 +626,17 @@ def plot_ame(
         if random_line is not None:
             ax.axhline(random_line, color="0.35", linewidth=1.1,
                        linestyle=(0, (5, 3)), zorder=0)
+        if x_reference and sp in x_reference:
+            if x_reference_style in ("strip", "box"):
+                pass                # drawn on the culture strip, below
+            elif x_reference_style == "brackets":
+                _draw_x_reference_brackets(ax, x_reference[sp],
+                                           11 * font_scale)
+            elif x_reference_style == "shade":
+                _draw_x_reference(ax, x_reference[sp], 11 * font_scale)
+            else:
+                raise ValueError("x_reference_style must be 'shade', "
+                                 "'brackets', 'strip' or 'box'")
         ax.set_title(_resolve(subplot_titles, sp), fontsize=title_fs,
                      fontweight="bold", pad=10)
         # x label: per-subplot mapping or a single shared string
@@ -405,6 +652,15 @@ def plot_ame(
         if culture_colors:
             _draw_culture_strip(ax, culture_colors, culture_strip_height,
                                 vmin=sub[x_col].min(), vmax=sub[x_col].max())
+        if (x_reference_style in ("strip", "box") and x_reference
+                and sp in x_reference):
+            if not culture_colors:
+                raise ValueError(f"x_reference_style={x_reference_style!r} "
+                                 "draws on the culture strip: pass "
+                                 "culture_colors (--show-culture-colors)")
+            draw = (_draw_x_reference_strip if x_reference_style == "strip"
+                    else _draw_x_reference_box)
+            draw(ax, x_reference[sp], culture_strip_height)
 
         if line_ids and anchors:
             # the ID fades with its line, so a hidden line has no label left
@@ -1205,7 +1461,8 @@ def run(values_file, pvalues_file, out_dir, version, exts=("pdf",),
         plot_type="pred", font_scale=1.0,
         bipolar=False, level_labels=False, values_to_show="positive",
         nonsignificant_alpha=0.2, alpha=0.05, show_random=False,
-        show_culture_colors=False):
+        show_culture_colors=False, show_sd_range=False, country_file=None,
+        sd_range_style="shade", culture_strip_height=None):
     # if plot_type == "pred":
     #     df = load_combined_pred(tables_dir, alpha=alpha)
     # else:
@@ -1255,6 +1512,18 @@ def run(values_file, pvalues_file, out_dir, version, exts=("pdf",),
             "Power distance": "Hofstede power-distance",
             "Traditionalism": "Traditionalism index",
         }
+
+    # respondent mean +- 1 SD per dimension: the Low / Mean / High columns of
+    # the SI predicted-probability tables
+    x_reference = None
+    if show_sd_range:
+        if country_file is None:
+            raise ValueError("show_sd_range needs country_file "
+                             "(fig3_country_indices.csv)")
+        x_reference = respondent_sd_range(country_file)
+        for name, ref in x_reference.items():
+            print(f"{name}: -1 SD = {ref['low']:.2f}, M = {ref['mean']:.2f}, "
+                  f"+1 SD = {ref['high']:.2f}")
 
     fig, _ = plot_ame(
         df,
@@ -1317,6 +1586,13 @@ def run(values_file, pvalues_file, out_dir, version, exts=("pdf",),
         zero_line=plot_type != "pred",
         random_line=0.5 if show_random else None,
         culture_colors=_CULTURE_COLORS if show_culture_colors else None,
+        x_reference=x_reference,
+        x_reference_style=sd_range_style,
+        # taller strip when the SD range is drawn on it
+        culture_strip_height=(culture_strip_height if culture_strip_height
+                              else (10.0 if show_sd_range
+                                    and sd_range_style in ("strip", "box")
+                                    else 6.0)),
         figsize=figsize,
         legend_loc=legend_loc,
         font_scale=font_scale,
@@ -1327,6 +1603,9 @@ def run(values_file, pvalues_file, out_dir, version, exts=("pdf",),
     for ext in exts:
         title.set_visible(ext == "png")
         tag = f"_v{version}" if version else ""
+        if show_sd_range:   # one file per style, so both can coexist
+            tag += {"shade": "_sdrange", "brackets": "_sdbrackets",
+                    "strip": "_sdstrip", "box": "_sdbox"}[sd_range_style]
         fn_out = out_dir / f"{plot_type}_supergroups_RQ2-5{tag}.{ext}"
         fig.savefig(fn_out, dpi=600, bbox_inches="tight")
         print("saved", fn_out)
@@ -1371,7 +1650,9 @@ if __name__ == "__main__":
         "--out-dir", type=Path,
         default=root / "plots" / "predprob_culture",
         help="output folder; files are named "
-             "<type>_supergroups_RQ2-5[_v<version>].<ext>",
+             "<type>_supergroups_RQ2-5[_v<version>].<ext>. A relative path is "
+             "taken from the repo root (not the current directory), so "
+             "'plots/predprob_culture' always means <root>/plots/...",
     )
     parser.add_argument("--version", default=None,
                         help="version tag in the output name (none by default)")
@@ -1428,7 +1709,48 @@ if __name__ == "__main__":
              "maps: low pole brown, neutral grey at 0, high pole purple) "
              "under each x-axis.",
     )
+    parser.add_argument(
+        "--show-sd-range", "--show_sd_range", dest="show_sd_range",
+        action="store_true",
+        help="mark the respondent mean (M) and +-1 SD of each cultural index "
+             "on its x-axis: a shaded band from -1 SD to +1 SD and vertical "
+             "lines at -1 SD / M / +1 SD. These are the Low / Mean / High "
+             "points of the SI predicted-probability tables. Computed from "
+             "--country-file, weighting each country by n_respondents. Adds "
+             "'_sdrange' to the output file name. Off by default.",
+    )
+    parser.add_argument(
+        "--sd-range-style", "--sd_range_style", dest="sd_range_style",
+        choices=("shade", "brackets", "strip", "box"), default="shade",
+        help="how --show-sd-range is drawn. shade (default): shaded band and "
+             "full-height vertical lines at -1 SD / M / +1 SD; file suffix "
+             "'_sdrange'. brackets: a bracket at the top (ticks down) and one "
+             "at the bottom (ticks up) spanning -1 SD to +1 SD, with a short "
+             "tick at M; file suffix '_sdbrackets'. strip: only on the "
+             "culture-color strip under each x-axis: '[' at -1 SD, ']' at "
+             "+1 SD, a tick at M; plot area untouched; file suffix "
+             "'_sdstrip'. box: also only on the strip, a rectangle from "
+             "-1 SD to +1 SD with a notch at M; file suffix '_sdbox'. "
+             "strip and box need --show-culture-colors.",
+    )
+    parser.add_argument(
+        "--culture-strip-height", "--culture_strip_height",
+        dest="culture_strip_height", type=float, default=None,
+        help="height (points) of the --show-culture-colors strip. Default: "
+             "10 with --sd-range-style strip or box, else 6.",
+    )
+    parser.add_argument(
+        "--country-file", type=Path,
+        default=root / "results" / "effects" / "fig3_country_indices.csv",
+        help="country index values with n_respondents, used by "
+             "--show-sd-range.",
+    )
     args = parser.parse_args()
+    # resolve a relative --out-dir against the repo root, so running the
+    # script from another folder (e.g. results/) can't create a stray
+    # results/plots/ next to the real <root>/plots/
+    if not args.out_dir.is_absolute():
+        args.out_dir = root / args.out_dir
 
     sns.set_context('paper', 1.5)
 
@@ -1441,4 +1763,8 @@ if __name__ == "__main__":
         nonsignificant_alpha=args.nonsignificant_alpha,
         alpha=args.alpha,
         show_random=args.show_random,
-        show_culture_colors=args.show_culture_colors)
+        show_culture_colors=args.show_culture_colors,
+        show_sd_range=args.show_sd_range,
+        country_file=args.country_file,
+        sd_range_style=args.sd_range_style,
+        culture_strip_height=args.culture_strip_height)
