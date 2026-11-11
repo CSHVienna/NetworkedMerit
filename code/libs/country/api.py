@@ -109,10 +109,10 @@ class CountryIndices:
         df = ci.load(mode="all_years")
 
         # With cache: use file if it exists, else build once and save
-        df = ci.load(mode="latest_available", cache_file="data/processed/country_indices.parquet")
-        df = ci.load(mode="latest_year", cache_file="data/processed/country_indices.parquet")
+        df = ci.load(mode="latest_available", cache_file="results/post/country_indices/country_indices.parquet")
+        df = ci.load(mode="latest_year", cache_file="results/post/country_indices/country_indices.parquet")
         df = ci.load(mode="latest_full_year_per_country", cache_file="...", k=5)
-        df = ci.load(mode="all_years", cache_file="data/processed/country_indices.parquet")
+        df = ci.load(mode="all_years", cache_file="results/post/country_indices/country_indices.parquet")
 
         # Access year selection log after latest_full_year_per_country:
         ci.year_selection_log  # DataFrame: index_code, index_name, selected_year, country_count

@@ -12,8 +12,9 @@ from typing import Any
 
 from libs.country.config import COUNTRY_INDICES, SIMILARITY_MATRICES
 
-# Default path to README (relative to project root)
-DEFAULT_README_PATH = Path(__file__).resolve().parents[3] / "data" / "external" / "country_indices" / "README.md"
+from libs.utils.paths import COUNTRY_INDICES_SOURCES
+
+DEFAULT_README_PATH = COUNTRY_INDICES_SOURCES / "README.md"
 
 # Map index_code (cluster column without "cluster_") to exact README ## section title
 INDEX_CODE_TO_README_SECTION: dict[str, str] = {

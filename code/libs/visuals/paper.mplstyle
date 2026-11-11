@@ -1,0 +1,60 @@
+# Look shared by every matplotlib figure of the paper and the SI; applied by
+# `libs.visuals.style.set_paper_style()`.
+#
+# Figures are drawn at their printed size (widths in `style.FIG_WIDTH`), so
+# every size below is the size on the page, in points. Include the PDFs in
+# LaTeX at one common scale (e.g. \includegraphics[scale=\figscale]{...}),
+# never at a per-figure width, or the text sizes stop matching.
+
+# --- fonts: Science asks for Helvetica / Arial; Liberation Sans and Nimbus
+#     Sans are free look-alikes with the same letter widths
+font.family:        sans-serif
+font.sans-serif:    Arial, Helvetica, Liberation Sans, Nimbus Sans, DejaVu Sans
+font.size:          7
+axes.titlesize:     8
+axes.titleweight:   bold
+axes.labelsize:     7
+xtick.labelsize:    6.5
+ytick.labelsize:    6.5
+legend.fontsize:    6.5
+legend.title_fontsize: 7
+figure.titlesize:   8
+mathtext.default:   regular
+
+# --- lines and axes
+lines.linewidth:    0.8
+lines.markersize:   3
+axes.linewidth:     0.5
+axes.edgecolor:     333333
+axes.labelcolor:    222222
+axes.spines.top:    False
+axes.spines.right:  False
+axes.titlepad:      4
+axes.labelpad:      2.5
+xtick.major.width:  0.5
+ytick.major.width:  0.5
+xtick.major.size:   2.5
+ytick.major.size:   2.5
+xtick.major.pad:    2
+ytick.major.pad:    2
+xtick.color:        333333
+ytick.color:        333333
+grid.linewidth:     0.4
+patch.linewidth:    0.5
+hatch.linewidth:    0.4
+
+# --- legend
+legend.frameon:     False
+legend.handlelength: 1.6
+legend.handletextpad: 0.5
+legend.columnspacing: 1.2
+legend.borderaxespad: 0.3
+
+# --- output: embedded TrueType fonts (editable text, accepted by journals)
+pdf.fonttype:       42
+ps.fonttype:        42
+svg.fonttype:       none
+figure.dpi:         150
+savefig.dpi:        600
+savefig.bbox:       tight
+savefig.pad_inches: 0.02

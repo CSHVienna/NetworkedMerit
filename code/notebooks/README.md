@@ -1,34 +1,16 @@
-# Notebooks (notebooks/)
+# Notebooks (`code/notebooks/`)
 
-This directory contains Jupyter notebooks for exploratory data analysis, visualization, and experimentation.
+Read-only: they load results with `code/libs/`, display them and print the
+numbers quoted in the paper. They write no files; the figures and tables are
+saved by the scripts in `code/scripts/` (see the top-level README).
 
-## Directory Structure
+| Notebook | Content |
+|---|---|
+| `1_country_indices` | Exploration of the country indices, clusters and correlations (`build_country_indices.py`) |
+| `2_country_indices_maps` | Coverage of the cultural values in the analytical sample (SI table) |
+| `3_descriptives` | Sample descriptives quoted in the paper |
+| `4_inference_validation` | Validation of the inferred demographics, with the paper's paragraph |
+| `5_multiple_testing` | Benjamini–Hochberg correction of Figure 3 (`build_multiple_testing.py`) |
+| `6_predprob_tables` | Preview of the SI predicted-probability tables (`build_predprob_tables.py`) |
 
-- **dev/**: Development and experimental notebooks
-  - For quick and dirty code, prototyping, and ad-hoc analysis
-  - Filename convention: `_<filename>.ipynb` (e.g., `_test_idea.ipynb`, `_explore_data.ipynb`)
-  - The underscore prefix indicates these are work-in-progress/temporary notebooks
-
-## Purpose
-Use notebooks for:
-- Exploratory data analysis (EDA)
-- Prototyping and experimentation
-- Generating visualizations and reports
-- Interactive analysis and documentation
-
-## Naming Convention
-Use descriptive names with numbers for ordering:
-- `01_data_exploration.ipynb`
-- `02_network_analysis.ipynb`
-- `03_fairness_metrics.ipynb`
-
-For development notebooks in `dev/`:
-- `_<descriptive_name>.ipynb`
-- Example: `_test_qualtrics_api.ipynb`, `_explore_rankings.ipynb`
-
-## Best Practices
-- Keep notebooks focused on specific analyses
-- Import reusable code from `libs/` directory
-- Save final outputs to `results/` directory
-- Document your findings and methodology
-- Use the `dev/` folder for experimental work that isn't ready for production
+Quick experiments go in `_dev/` (local only, not in git).

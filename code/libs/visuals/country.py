@@ -68,7 +68,6 @@ def plot_correlation_heatmap(
     title: str = "Correlation between indices (pairwise complete; lower triangle)",
 ) -> plt.Figure:
     """Plot index×index correlation heatmap (upper triangle masked). Optionally save and/or show."""
-    n_indices = len(corr_mat.columns)
     mask = np.triu(np.ones_like(corr_mat, dtype=bool), k=1)
     if ax is None:
         fig, ax = plt.subplots(figsize=(14, 12))

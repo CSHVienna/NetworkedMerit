@@ -2,7 +2,6 @@ import os
 import io
 import logging
 import time
-import gzip
 import zipfile
 from collections.abc import Iterable
 

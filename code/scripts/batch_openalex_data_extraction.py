@@ -1,34 +1,41 @@
-from libs.utils.runlog import tee_stdout_stderr_to_file
-tee_stdout_stderr_to_file()
+#!/usr/bin/env python3
+"""Find respondents in OpenAlex and build their anonymized network files.
 
-######################################################
-# DEPENDENCIES
-######################################################
-import os
-import re
-import time
+Looks up the OpenAlex id of every respondent in --respondents_fn (by ORCID, else
+by name; saved once as <stem>_with_openalex_ids.csv next to it) and writes one
+zip file of CSVs per respondent to --output_dir from the local OpenAlex
+database. Settings ([OpenAlexAPI], [OpenAlexDB]) come from --config_fn. Output
+is also logged to code/scripts/logs/.
+
+Example (from the repository root):
+  python code/scripts/batch_openalex_data_extraction.py \\
+      --respondents_fn data/survey/respondents_metadata/respondent_orcid_scholar_data_v3.csv \\
+      --output_dir data/survey/respondents_metadata/openalex_anonymized_networks/
+"""
+
+import ast
 import configparser
+import os
+import sys
+import time
+from pathlib import Path
+
 import pandas as pd
-import argparse
-from functools import partial
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from tqdm.auto import tqdm
-tqdm.pandas()
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # <root>/code
+from libs.openalex.respondents import enrich_df_parallel, generate_zip_files  # noqa: E402
+from libs.utils import paths  # noqa: E402
+from libs.utils.cli import make_parser  # noqa: E402
+from libs.utils.runlog import tee_stdout_stderr_to_file  # noqa: E402
 
-from libs.openalex.api import OpenAlex
-from libs.openalex import db as OpenAlexDB
-
-######################################################
-# FUNCTIONS
-######################################################
 
 def process(config_fn, respondents_fn, cache_dir, output_dir, njobs):
-
+    """Look up the respondents' OpenAlex ids (once; saved as
+    <respondents_fn stem>_with_openalex_ids.csv) and build their network files."""
     # Config
     config = configparser.ConfigParser()
     config.read(config_fn)
-    email_addresses_team = eval(config['OpenAlexAPI']['email_addresses_team'])
+    email_addresses_team = ast.literal_eval(config['OpenAlexAPI']['email_addresses_team'])
     db_name = config['OpenAlexDB']['db_name']
     memory = int(config['OpenAlexDB']['memory'])
     threads = int(config['OpenAlexDB']['threads'])
@@ -63,117 +70,28 @@ def process(config_fn, respondents_fn, cache_dir, output_dir, njobs):
     generate_zip_files(df_respondents_ids, db_name, memory, threads, max_publications_seq, output_dir)
 
 
-def generate_zip_files(df_respondents_ids, db_name, memory, threads, max_publications_seq, output_dir):
-    data = df_respondents_ids.query("~openalex_id.isna()").copy()
-    print(f">>>Number of respondents with OpenAlex ID: {data.shape[0]}<<<")
-
-    done = 0
-    skipped = 0
-    for id, row in data.iterrows():
-
-        if os.path.exists(os.path.join(output_dir, f"{row['response_id']}.zip")):
-            print(f"Skipping {row['response_id']}")
-            skipped += 1
-            continue
-
-        try:
-            oaid_hash = OpenAlexDB.get_hash(row.openalex_id)
-            
-            OpenAlexDB.create_zip_file(oaid=row.openalex_id, oaid_hash=oaid_hash,
-                                    db_name=db_name, memory=memory, threads=threads, 
-                                    max_publications_seq=max_publications_seq,
-                                    filename=row['response_id'],
-                                    output_dir=output_dir)
-            done += 1
-        except Exception as e:
-            print(f"Error processing {row['response_id']} with OpenAlex ID {row.openalex_id}: {e}")
-            
-        
-    print("===================================")
-    print(f"Done: {done}, Skipped: {skipped}, Total processed: {done + skipped}, Total OpenAlex IDs: {data.shape[0]}")
-    
-
-def lookup_openalex_id(row, email_addresses_team, cache_dir) -> dict:
-    
-    isnamena = not pd.notna(row.name)
-    fullname = None if isnamena else row.name
-    fullname = None if isnamena else re.sub(r"[,.]", "", fullname) 
-    fullname = None if isnamena else re.sub(r"\s+", " ", fullname).strip()
-    orcid = row.orcid_url if pd.notna(row.orcid_url) else None
-    
-    if orcid:
-        oa = OpenAlex(orcid=orcid, 
-                emails_admin=email_addresses_team,
-                cache_dir=cache_dir)
-        search_type = 'orcid'
-    elif fullname:
-        oa = OpenAlex(fullname=fullname, 
-                    emails_admin=email_addresses_team,
-                    cache_dir=cache_dir)
-        search_type = 'name'
-    else:
-        return {'search_type':None, 'nresults':None,'openalex_url':None, 'openalex_id':None, 'status':'no_input'}
-    
-    results, status = oa.search()
-
-    if status in [OpenAlex.NAMES_OK, OpenAlex.ORCID_OK]:
-        nresults = results.get('meta', {}).get('count', 0)
-        if nresults == 0:
-            # nothing to do
-            oaid_url = None
-        elif nresults == 1:
-            # extract openalex id
-            oaid_url = results.get('results', [])[0].get('id',None)
-        else:
-            # To do later: desambiguate
-            oaid_url = None
-    else:
-        nresults = None
-        oaid_url = None
-            
-    oaid = oaid_url.replace(OpenAlex.OA_URL_PREFIX, '') if oaid_url else None
-    return {'search_type':search_type, 'nresults':nresults,'openalex_url':oaid_url, 'openalex_id':oaid, 'status':'ok'}
-
-
-def enrich_df_parallel(df: pd.DataFrame, email_addresses_team, cache_dir, max_workers: int = 20) -> pd.DataFrame:
-    rows = list(df.itertuples(index=False, name="row"))
-    results = [None] * len(rows)
-
-    with ThreadPoolExecutor(max_workers=max_workers) as ex:
-        fut_to_i = {ex.submit(lookup_openalex_id, rows[i], email_addresses_team, cache_dir): i for i in range(len(rows))}
-        for fut in tqdm(as_completed(fut_to_i), total=len(fut_to_i)):
-            i = fut_to_i[fut]
-            try:
-                results[i] = fut.result()
-            except Exception as e:
-                # keep going; record the failure
-                results[i] = {'search_type':None, 'nresults':None,'openalex_url':None, 'openalex_id':None, 'status':'error'}
-
-    new_cols = pd.DataFrame(results, index=df.index)
-    return df.join(new_cols)
-
-
-######################################################
-# MAIN
-######################################################
-
-if __name__ == "__main__":
-
-    parser = argparse.ArgumentParser(description='Generating zip files with OpenAlex data.')
-    parser.add_argument('--config_fn', type=str, help='Path to the config file (eg., ../../../config.conf)', required=True)
-    parser.add_argument('--respondents_fn', type=str, help='Path to the respondents file (eg., ../../data/survey/respondents/ids.csv)', required=True)
-    parser.add_argument('--cache_dir', type=str, help='Path to the cache directory (eg., ../../data/cache)', required=True)
-    parser.add_argument('--output_dir', type=str, help='Path to the output directory (eg., ../../data/survey/respondents/openalex)', required=True)
-    parser.add_argument('--njobs', type=int, help='Number of parallel jobs to run', required=False, default=12)
-
-    args = parser.parse_args()
-
+def main():
+    ap = make_parser(__doc__)
+    ap.add_argument("--config_fn", type=str, default=str(paths.ROOT / "config.conf"),
+                    help="project config with [OpenAlexAPI] and [OpenAlexDB] (default: %(default)s)")
+    ap.add_argument("--respondents_fn", type=str, required=True,
+                    help="respondents file (';'-separated)")
+    ap.add_argument("--cache_dir", type=str, default=str(paths.DATA_DIR / "cache" / "openalex-search-by-name"),
+                    help="cache of the OpenAlex API searches (default: %(default)s)")
+    ap.add_argument("--output_dir", type=str, required=True,
+                    help="folder for the network zip files")
+    ap.add_argument("--njobs", type=int, default=12, help="parallel API lookups")
+    ap.add_argument("--log-dir", type=Path, default=paths.CODE_DIR / "scripts" / "logs",
+                    help="folder for the run log (default: %(default)s)")
+    args = ap.parse_args()
+    tee_stdout_stderr_to_file(args.log_dir)
     for key, value in vars(args).items():
         print(f"{key}: {value}")
-    
-    start_time = time.time() 
-    process(args.config_fn, args.respondents_fn, args.cache_dir, args.output_dir, args.njobs)
-    end_time = time.time()
 
-    duration = end_time - start_time  # Calculate total time taken
-    print(f"All respondents processed in {duration:.2f} seconds.")
+    start_time = time.time()
+    process(args.config_fn, args.respondents_fn, args.cache_dir, args.output_dir, args.njobs)
+    print(f"All respondents processed in {time.time() - start_time:.2f} seconds.")
+
+
+if __name__ == "__main__":
+    main()

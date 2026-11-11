@@ -11,7 +11,7 @@ data/survey/labels/qualtrics_country_codes.csv with columns
   country_name     ISO name ("United States")
   country_short    display name ("United States")
 
-Join survey data to the country indices (results/countries/) on country_code:
+Join survey data to the country indices (results/post/country_indices/) on country_code:
 names differ between the two (e.g. "Palestine State" vs "Palestine, State of").
 Names are resolved with libs.country (see code/libs/country/normalize.py); the
 script stops if a country option cannot be resolved, so a new Qualtrics
@@ -21,19 +21,17 @@ Example:
   python code/scripts/build_survey_country_codes.py
 """
 
-import argparse
 import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]  # <root>/code/scripts/this_file.py
-sys.path.insert(0, str(ROOT / "code"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # <root>/code
 from libs.country import standardize_countries  # noqa: E402
+from libs.utils import paths  # noqa: E402
+from libs.utils.cli import make_parser  # noqa: E402
+from libs.utils.constants import RESIDUALS  # noqa: E402
 
-LABELS_DIR = ROOT / "data" / "survey" / "labels"
-QUESTIONS = ("SD3", "SD4")
-# Answer options that are not countries (left without a code).
-NON_ANSWERS = {"No answer", "Prefer not to disclose", "Prefer not to answer", "Other"}
+QUESTIONS = ("SD3", "SD4")   # both list the same countries
 
 
 def load_options(labels_dir: Path) -> dict[str, str]:
@@ -47,10 +45,11 @@ def load_options(labels_dir: Path) -> dict[str, str]:
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--labels-dir", type=Path, default=LABELS_DIR)
-    ap.add_argument("--out", type=Path, default=LABELS_DIR / "qualtrics_country_codes.csv")
+    ap = make_parser(__doc__)
+    ap.add_argument("--labels-dir", type=Path, default=paths.LABELS_DIR,
+                    help="answer labels SD3.json / SD4.json (default: %(default)s)")
+    ap.add_argument("--out", type=Path, default=paths.COUNTRY_CODES_FILE,
+                    help="output table (default: %(default)s)")
     args = ap.parse_args()
 
     options = load_options(args.labels_dir)
@@ -58,14 +57,15 @@ def main():
     table.insert(0, "qualtrics_code", list(options))
     table = table.rename(columns={"country_original": "qualtrics_label"})
 
-    unresolved = table[table["country_code"].isna() & ~table["qualtrics_label"].isin(NON_ANSWERS)]
+    # answer options that are not countries (no answer, other, ...) stay without a code
+    unresolved = table[table["country_code"].isna() & ~table["qualtrics_label"].isin(RESIDUALS)]
     if not unresolved.empty:
         raise SystemExit("No ISO code for: " + ", ".join(unresolved["qualtrics_label"])
                          + "\nAdd an alias in code/libs/country/normalize.py (COUNTRY_ALIASES).")
 
     table.to_csv(args.out, index=False)
     n_countries = int(table["country_code"].notna().sum())
-    print(f"Saved {args.out.relative_to(ROOT)}: {n_countries} countries, "
+    print(f"Saved {args.out}: {n_countries} countries, "
           f"{len(table) - n_countries} non-answers")
 
 

@@ -27,8 +27,6 @@ Examples:
 
 from __future__ import annotations
 
-import argparse
-import configparser
 import csv
 import html
 import io
@@ -40,13 +38,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]  # <root>/code/scripts/this_file.py
 sys.path.insert(0, str(ROOT / "code"))
-from libs.qualtrics.client import Qualtrics, QualtricsConfig  # noqa: E402
+from libs.qualtrics.client import Qualtrics  # noqa: E402
+from libs.qualtrics.helper import qualtrics_from_config  # noqa: E402
+from libs.survey.questions import skipped_label_default  # noqa: E402
+from libs.utils.cli import make_parser  # noqa: E402
+from libs.utils.constants import SKIPPED_CODE  # noqa: E402
+from libs.utils.paths import LABELS_DIR  # noqa: E402
 
-LABELS_DIR = ROOT / "data" / "survey" / "labels"
 QUESTION_IDS = "qualtrics_question_ids.json"   # export tag -> QID, in --out-dir
-SKIPPED_CODE = "-99"
-# "-99" label per question family (default: "No answer"), as in plot_survey_descriptives.py.
-SKIPPED = {"SA": "Do not know"}
 
 
 def clean(text: str) -> str:
@@ -123,20 +122,8 @@ def write_json(path: Path, data: dict) -> str:
     return "new" if old is None else "unchanged" if old == data else "updated"
 
 
-def qualtrics_from_config(config_fn: Path) -> tuple[Qualtrics, str]:
-    config = configparser.ConfigParser()
-    config.read(config_fn)
-    qualtrics_config = configparser.ConfigParser()
-    qualtrics_config.read(config["qualtrics"]["config_path"])
-    q = Qualtrics(config=QualtricsConfig(
-        api_token=qualtrics_config["qualtrics"]["api_token"],
-        datacenter=qualtrics_config["qualtrics"]["data_center"]))
-    return q, config["qualtrics"]["survey_name"]
-
-
 def main():
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = make_parser(__doc__)
     ap.add_argument("questions", nargs="+", metavar="TAG",
                     help="question export tags (SD1, SA1, ...) or QIDs")
     ap.add_argument("--config_fn", type=Path, default=ROOT / "config.conf",
@@ -146,7 +133,7 @@ def main():
                     '(default: "Do not know" for SA, "No answer" otherwise)')
     args = ap.parse_args()
 
-    q, survey_name = qualtrics_from_config(args.config_fn)
+    q, survey_name, _ = qualtrics_from_config(args.config_fn)
     survey_id = q.find_survey_id_by_name(survey_name)
     print(f"Survey {survey_name!r} ({survey_id})")
 
@@ -155,7 +142,7 @@ def main():
     for qid in qids.values():
         question = q.get_question(survey_id, qid)
         tag = question.get("DataExportTag", qid)
-        skipped = args.skipped_label or SKIPPED.get(tag[:2], "No answer")
+        skipped = args.skipped_label or skipped_label_default(tag)
         labels = answer_labels(question, skipped)
         out = args.out_dir / f"{tag}.json"
         print(f"{tag} ({qid}): {len(labels) - 1} answers -> {out} [{write_json(out, labels)}]")

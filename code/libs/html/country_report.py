@@ -1056,7 +1056,7 @@ def build_country_cluster_report_context(
 
     return {
         "title": "Country clusters by metric",
-        "report_meta": f"Generated on {report_timestamp} by {author}",
+        "report_meta": f"Generated on {report_timestamp}" + (f" by {author}" if author else ""),
         "toc_html": TOC_HTML,
         "metrics_section_html": metrics_section_html,
         "data_mode_section_html": data_mode_section_html,

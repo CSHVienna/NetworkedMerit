@@ -1,4 +1,5 @@
-"""Survey data helpers (aggregated descriptives, targeted population)."""
+"""Survey data: question registry, aggregated descriptives, reported vs inferred
+demographics and its validation."""
 
 from . import descriptives
 

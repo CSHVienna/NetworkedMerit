@@ -5,25 +5,20 @@ Each source defines: path glob under data/external/country_indices, parser (csv/
 column mapping, and format (long = one value column, wide = multiple value columns).
 """
 
+import os
 from pathlib import Path
 from typing import Any
 
-# Base path for indices (relative to project root or overridable)
-DEFAULT_BASE_PATH = Path(__file__).resolve().parents[2] / "data" / "external" / "country_indices"
+from libs.utils.paths import COUNTRY_INDICES_SOURCES
 
-
-def _base_path() -> Path:
-    """Resolve base path: prefer env or default."""
-    import os
-    env = os.environ.get("COUNTRY_INDICES_PATH")
-    if env:
-        return Path(env)
-    # From code/libs/country/config.py -> project root = parents[3]
-    return Path(__file__).resolve().parents[3] / "data" / "external" / "country_indices"
+# Base folder of the index sources (overridable with $COUNTRY_INDICES_PATH)
+DEFAULT_BASE_PATH = COUNTRY_INDICES_SOURCES
 
 
 def get_base_path() -> Path:
-    return _base_path()
+    """Folder of the index sources: $COUNTRY_INDICES_PATH, else the default."""
+    env = os.environ.get("COUNTRY_INDICES_PATH")
+    return Path(env) if env else DEFAULT_BASE_PATH
 
 
 # ---------------------------------------------------------------------------
@@ -679,11 +674,3 @@ def get_similarity_matrices() -> list[dict[str, Any]]:
 
 
 
-def get_sources() -> list[str]:
-    """
-    Return list of source names.
-    """
-    sources = []
-    for cfg in COUNTRY_INDICES:
-        sources.append(cfg["index_code_prefix"])
-    return set(sources)
