@@ -1,13 +1,14 @@
 r"""SI LaTeX table of the base model (Table A7): average marginal effects (AME).
 
-Same look as the compact predicted-probability tables (A8--A11,
-`libs.effects.predprob_tables` with ``FIG3_STYLE``): Figure 3 order, IDs and
-signs, shaded group rows, the SE in small type after its estimate. A model
+Same look as the compact predicted-probability tables (A8--A11; shared pieces
+in `libs.effects.latex`): Figure 3 order, IDs and signs, shaded group rows,
+the SE in small type after its estimate. A model
 summary block closes the table.
 
-Inputs (`libs.utils.paths`): ``BASE_AMES_FILE`` (group, mechanism, contrast,
-row_order, ame, se, p) and ``BASE_MODEL_SUMMARY_FILE`` (statistic, value), both
-read as text so the numbers print as given. Both are provisional
+Inputs (`libs.utils.paths`): ``BASE_AMES_FILE`` (contrast, ame, se, p; its
+group / mechanism columns are not used: each contrast names its signal, ID and
+group, as in the figures) and ``BASE_MODEL_SUMMARY_FILE`` (statistic, value),
+both read as text so the numbers print as given. Both are provisional
 (results/_provisional/: typed in from Table A7) until the model export arrives.
 """
 
@@ -18,10 +19,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from libs.effects.contrasts import sort_contrasts
-from libs.effects.predprob_tables import (FIG3_STYLE, SE_FONT, SIGNS, _color_name,
-                                          _group_title_rows, _shown, _sign_tex)
-from libs.utils.constants import GROUP_COLORS, GROUP_ID_PREFIX
+from libs.effects import latex
+from libs.effects.contrasts import signal_of, sort_contrasts
+from libs.utils.constants import SIGNAL_GROUPS
 
 
 @dataclass(frozen=True)
@@ -40,9 +40,11 @@ REFERENCES = ("same referral status, same prestigious-collaboration status, same
 
 
 def read_ames(path: str | Path) -> pd.DataFrame:
-    """AMEs as text, with an integer ``row_order``."""
+    """AMEs as text, one row per contrast, with its ``signal`` and ``group``."""
     tbl = pd.read_csv(path, dtype=str)
-    tbl["row_order"] = tbl["row_order"].astype(int)
+    group_of = {s: g for g, signals in SIGNAL_GROUPS.items() for s in signals}
+    tbl["signal"] = tbl["contrast"].map(signal_of)
+    tbl["group"] = tbl["signal"].map(group_of)
     return tbl
 
 
@@ -66,32 +68,28 @@ def caption(spec: AmeTableSpec = SPEC) -> str:
 
 
 def _body(tbl: pd.DataFrame) -> list[str]:
+    """Rows in Figure 3 order (``tbl`` sorted by `sort_contrasts`)."""
     out = []
     for gi, (group, g) in enumerate(tbl.groupby("group", sort=False)):
         if gi:
-            out.append(r"\addlinespace[4pt]")
-        out += _group_title_rows(group, FIG3_STYLE, ncols=4)
-        for mi, (mech, rows) in enumerate(g.groupby("mechanism", sort=False)):
-            if mi:
-                out.append(r"\addlinespace[2pt]")
-            rows = rows.sort_values("row_order").reset_index(drop=True)
-            label = f"{GROUP_ID_PREFIX.get(group, '')}{mi + 1}\\; {mech}"
-            signs = SIGNS[len(rows)]
-            for i, r in rows.iterrows():
-                cells = [label if i == 0 else "",
-                         _sign_tex(signs[i]) + _shown(r.contrast),
-                         rf"{_num(r.ame)}\,{{{SE_FONT}({r.se})}}",
+            out.append(latex.GROUP_GAP)
+        out += latex.group_title_rows(group, ncols=4)
+        for si, (signal, rows) in enumerate(g.groupby("signal", sort=False)):
+            if si:
+                out.append(latex.SIGNAL_GAP)
+            for i, r in enumerate(rows.itertuples()):
+                cells = [latex.signal_name(signal) if i == 0 else "",
+                         latex.sign_tex(r.contrast) + latex.shown(r.contrast),
+                         rf"{_num(r.ame)}\,{{{latex.SE_FONT}({r.se})}}",
                          _num(r.p)]
                 out.append(" & ".join(cells) + r"\\")
     return out
 
 
 def _summary(summary: pd.DataFrame) -> list[str]:
-    height, depth = FIG3_STYLE.shade_pad
-    strut = rf"\rule[-{depth}ex]{{0pt}}{{{height + depth}ex}}"
-    out = [r"\addlinespace[4pt]",
-           rf"\rowcolor{{gray!{FIG3_STYLE.shade_pct}}}",
-           rf"\multicolumn{{4}}{{@{{\hspace{{2pt}}}}l}}{{{strut}\textit{{\textbf{{Model summary}}}}}}\\",
+    out = [latex.GROUP_GAP,
+           rf"\rowcolor{{gray!{latex.SHADE_PCT}}}",
+           rf"\multicolumn{{4}}{{@{{\hspace{{2pt}}}}l}}{{{latex.strut()}\textit{{\textbf{{Model summary}}}}}}\\",
            r"\addlinespace[1pt]"]
     out += [rf"\multicolumn{{3}}{{@{{}}l}}{{{r.statistic}}} & {_num(r.value)}\\"
             for r in summary.itertuples()]
@@ -106,13 +104,11 @@ def make_table(ames: pd.DataFrame, summary: pd.DataFrame, spec: AmeTableSpec = S
         r"\centering",
         r"\caption{" + caption(spec) + "\n}",
         rf"\label{{{spec.label}}}",
-        *[rf"\definecolor{{{_color_name(g)}}}{{HTML}}{{{h.lstrip('#')}}}" for g, h in GROUP_COLORS.items()],
-        r"\footnotesize",
-        r"\setlength{\tabcolsep}{4pt}",
-        r"\renewcommand{\arraystretch}{0.95}",
+        *latex.define_group_colors(),
+        *latex.COMPACT_SETUP,
         r"\begin{tabular}{@{}llrr@{}}",
         r"\toprule",
-        rf"Mechanism & Contrast & AME\,{{{SE_FONT}(SE)}} & $p$\\",
+        rf"Mechanism & Contrast & AME\,{{{latex.SE_FONT}(SE)}} & $p$\\",
         r"\midrule",
         *_body(tbl),
         *_summary(summary),

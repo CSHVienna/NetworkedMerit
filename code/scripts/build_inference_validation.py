@@ -13,7 +13,7 @@ hand-checked name matches (--annotation). Writes to --tables-dir
 
 and to --out-dir the figures validation_accuracy, validation_confusion_SD1_SD7,
 validation_country_precision_recall and validation_shares_reported_vs_inferred.
-The numbers for the paper are in code/notebooks/4_inference_validation.ipynb.
+The numbers for the paper are in code/notebooks/2_target_demographics_validation.ipynb.
 
 Example (from the repository root):
   python code/scripts/build_inference_validation.py
@@ -27,7 +27,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # <root>/code
 from libs.survey import validation as val  # noqa: E402
 from libs.utils import paths  # noqa: E402
-from libs.utils.cli import make_parser  # noqa: E402
+from libs.utils.cli import add_figure_args, make_parser  # noqa: E402
 from libs.utils.ios import ensure_dir, save_figure  # noqa: E402
 from libs.visuals import validation as plots  # noqa: E402
 from libs.visuals.style import set_paper_style  # noqa: E402
@@ -50,9 +50,7 @@ def main():
                          "precision/recall figure")
     ap.add_argument("--top-countries", type=int, default=12,
                     help="countries shown in the share comparison, the rest as Others")
-    ap.add_argument("--out-dir", type=Path, default=paths.INFERENCE_PLOTS_DIR,
-                    help="folder for the figures (default: %(default)s)")
-    ap.add_argument("--ext", nargs="+", default=["pdf"], help="figure formats")
+    add_figure_args(ap, paths.INFERENCE_PLOTS_DIR, version=False)
     args = ap.parse_args()
     main_sample, tables = args.main_sample, ensure_dir(args.tables_dir)
     set_paper_style()
@@ -90,7 +88,7 @@ def main():
         "validation_shares_reported_vs_inferred": plots.plot_share_differences(shares),
     }
     for name, fig in figures.items():
-        for path in save_figure(fig, args.out_dir / name, args.ext, dpi=None):
+        for path in save_figure(fig, args.out_dir / name, args.ext):
             print("saved", path)
 
 

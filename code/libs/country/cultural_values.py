@@ -18,34 +18,34 @@ from .normalize import resolve, short_name
 
 DEFAULT_DATA_DIR = CULTURAL_INDICES_DIR
 
-# name → scale metadata. vmid is the value that gets the neutral color; vmin/vmax are the
-# values that get the end colors (None = the countries' min/max, each side stretched
+# name → map metadata. The dimension's name and poles come from CULTURAL_DIMENSIONS
+# (shared with Figure 3 and the SI tables); the descriptions are the maps' own.
+# vmid is the value that gets the neutral color; vmin/vmax are the values that
+# get the end colors (None = the countries' min/max, each side stretched
 # independently around vmid). All values are z-scores, so the neutral color sits at 0.
-CULTURAL_VALUES: dict[str, dict] = {
+_MAP_TEXT: dict[str, dict] = {
     "universalism": dict(
-        title="Universalism index (z-score)", label="Universalism",
-        low_label="Particularistic", low_desc="Personal relationships,<br>unique circumstances",
-        high_label="Universalistic", high_desc="Formal rules, equal<br>treatment for everyone",
-        vmid=0.0, vmin=None, vmax=None,
-    ),
+        title="Universalism index (z-score)",
+        low_desc="Personal relationships,<br>unique circumstances",
+        high_desc="Formal rules, equal<br>treatment for everyone"),
     "collectivism": dict(
-        title="Collectivism (z-score)", label="Collectivism",
-        low_label="Individualistic", low_desc="Personal autonomy, self-<br>reliance",
-        high_label="Collectivistic", high_desc="Group loyalty,<br>interdependence",
-        vmid=0.0, vmin=None, vmax=None,
-    ),
+        title="Collectivism (z-score)",
+        low_desc="Personal autonomy, self-<br>reliance",
+        high_desc="Group loyalty,<br>interdependence"),
     "power_distance": dict(
-        title="Power distance (z-score)", label="Power distance",
-        low_label="Egalitarian", low_desc="Flat hierarchies,<br>shared authority",
-        high_label="Hierarchical", high_desc="Accepted inequality,<br>deference to authority",
-        vmid=0.0, vmin=None, vmax=None,
-    ),
+        title="Power distance (z-score)",
+        low_desc="Flat hierarchies,<br>shared authority",
+        high_desc="Accepted inequality,<br>deference to authority"),
     "traditionalism": dict(
-        title="Traditionalism index (z-score)", label="Traditionalism",
-        low_label="Secular", low_desc="Rational authority, less<br>weight on religion",
-        high_label="Traditional", high_desc="Religion, family, national<br>pride",
-        vmid=0.0, vmin=None, vmax=None,
-    ),
+        title="Traditionalism index (z-score)",
+        low_desc="Rational authority, less<br>weight on religion",
+        high_desc="Religion, family, national<br>pride"),
+}
+CULTURAL_VALUES: dict[str, dict] = {
+    key: dict(label=dim.label, low_label=dim.poles[0].capitalize(),
+              high_label=dim.poles[1].capitalize(), vmid=0.0, vmin=None, vmax=None,
+              **_MAP_TEXT[key])
+    for key, dim in CULTURAL_DIMENSIONS.items()
 }
 
 

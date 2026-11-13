@@ -24,15 +24,16 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap, to_hex, to_rgba
 
-from libs.utils.constants import (COMPARE_COLOR, MAIN_COLOR, RESIDUAL_ALPHA, RESIDUAL_COLOR,
-                                  RESIDUALS, TEXT_COLOR)
+from libs.utils.constants import (COMPARE_COLOR, GRID_COLOR, INK_COLOR, MAIN_COLOR,
+                                  REFERENCE_COLOR, RESIDUAL_ALPHA, RESIDUAL_COLOR, RESIDUALS,
+                                  TEXT_COLOR)
 from libs.visuals.style import FIG_WIDTH, fontsize, style_axis
 
 # Negative pole -> neutral -> positive pole (CVD-checked for 5 levels).
 DIVERGING_COLORS = ("#5a3d1e", "#a86f2f", "#cfcfcf", "#6fbd5c", "#1f7a1f")
 # Non-answers: hatched on white, the same in every plot.
 HATCHES = {"No answer": "\\\\\\\\\\\\", "Do not know": "//////"}   # dense enough at print size
-HATCH_COLOR = "#8c8c8c"
+HATCH_COLOR = REFERENCE_COLOR
 # Mobility: arrived from abroad in the respondents blue, left country of birth
 # in an opaque tint of it (MAIN_COLOR mixed 50% with white).
 LEFT_COLOR, ARRIVED_COLOR = "#a4bcd4", MAIN_COLOR
@@ -200,8 +201,8 @@ def grouped_bars(pct: pd.DataFrame, *, title: str | None = None,
     ax.legend(frameon=False, loc="lower right", bbox_to_anchor=(1, 1), ncol=len(pct.columns))
     if note:
         ax.text(0.5, 0.97, note, transform=ax.transAxes, ha="center", va="top",
-                fontsize=fontsize("xtick.labelsize", 0.92), color="#333333",
-                bbox=dict(facecolor="white", alpha=0.85, edgecolor="#cccccc",
+                fontsize=fontsize("xtick.labelsize", 0.92), color=INK_COLOR,
+                bbox=dict(facecolor="white", alpha=0.85, edgecolor=GRID_COLOR,
                           boxstyle="round,pad=0.4"))
     fig.tight_layout()
     return fig

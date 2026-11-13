@@ -11,8 +11,8 @@ from dataclasses import dataclass
 # ---------------------------------------------------------------------------
 # Hiring signals (Figures 2 and 3, SI tables)
 # ---------------------------------------------------------------------------
-# Signal groups, in the order of the Figure 3 legend. The position of a signal
-# in its group gives its ID (R1, R2, ..., G1, ..., A3).
+# Signal groups, in the order of the Figure 3 legend, which Figure 2 follows too.
+# The position of a signal in its group gives its ID (R1, R2, ..., G1, ..., A3).
 SIGNAL_GROUPS: dict[str, list[str]] = {
     "Relational signals": ["Broker advantages", "Chaperone effects", "Guilt by association"],
     "In-group signals": ["Gender homophily", "Location homophily"],
@@ -28,23 +28,12 @@ SIGNAL_IDS: dict[str, str] = {
     for group, signals in SIGNAL_GROUPS.items()
     for i, signal in enumerate(signals, start=1)
 }
-# Figure 2 lists the achievement signals in another order.
-FIG2_SIGNAL_ORDER: dict[str, list[str]] = {
-    **SIGNAL_GROUPS,
-    "Achievement signals": ["Institutional prestige", "Seniority", "Cumulative advantage"],
-}
 
-# Group colors: Figure 3 and the SI tables. Figure 2 uses near-identical
-# shades; set FIG2_GROUP_COLORS = GROUP_COLORS to make them the same.
+# Group colors: every figure and table.
 GROUP_COLORS: dict[str, str] = {
     "Relational signals": "#1267B3",   # blue
     "In-group signals": "#E51A2D",     # red
     "Achievement signals": "#16A03A",  # green
-}
-FIG2_GROUP_COLORS: dict[str, str] = {
-    "Relational signals": "#1f6db5",
-    "In-group signals": "#e41e32",
-    "Achievement signals": "#169b3a",
 }
 
 # Display names of signals (data key -> label); unlisted signals keep their key.
@@ -53,6 +42,7 @@ SIGNAL_LABELS: dict[str, str] = {
     "Chaperone effects": "Chaperone effect",
     "Guilt by association": "Guilt-by-association",
     "Cumulative advantage": "Rich-get-richer",
+    "Seniority": "Seniority effect",
 }
 # Same, naming the "signal present" level (legend of the positive-only Figure 3).
 SIGNAL_LABELS_WITH_LEVEL: dict[str, str] = {
@@ -63,7 +53,7 @@ SIGNAL_LABELS_WITH_LEVEL: dict[str, str] = {
     "Location homophily": "Location homophily (same country)",
     "Cumulative advantage": "Rich-get-richer (many more citations)",
     "Institutional prestige": "Institutional prestige (top-ranked)",
-    "Seniority": "Seniority (much more experience)",
+    "Seniority": "Seniority effect (much more experience)",
 }
 # Predictor names of the p-value tables -> signal (data key of the value tables).
 PREDICTOR_SIGNALS: dict[str, str] = {
@@ -99,8 +89,11 @@ CONTRAST_DISPLAY_LABELS: dict[str, str] = {
     "Less citations": "Fewer citations",
     "Much less citations": "Far fewer citations",
 }
-# All contrasts in Figure 3 legend order (by signal ID).
+# All contrasts in Figure 3 legend order (by signal ID); also the row order of Figure 2.
 CONTRAST_ORDER: list[str] = [c for s in SIGNAL_IDS for c in SIGNAL_CONTRASTS[s]]
+
+# Significance threshold of every test (Figure 3, BH correction, SI tables, summaries).
+ALPHA = 0.05
 
 
 # ---------------------------------------------------------------------------
@@ -108,40 +101,52 @@ CONTRAST_ORDER: list[str] = [c for s in SIGNAL_IDS for c in SIGNAL_CONTRASTS[s]]
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class CulturalDimension:
-    """One cultural dimension and where it lives in each input file."""
+    """One cultural dimension: its names and where it lives in each input file."""
     key: str          # results/pre/cultural_indices/country_<key>.csv
     label: str        # display name ("Power distance")
+    poles: tuple[str, str]   # low and high pole ("low power distance", ...)
+    zscored: bool     # z-scored across countries (universalism: mean of z-scores)
     panel: str        # `panel` value in the Figure 3 tables
     index_col: str    # column in results/pre/predicted_probabilities/fig3_country_indices.csv
     value_col: str    # model z-score column in country_<key>.csv
-    table_key: str    # si_table_<table_key>_predicted_probabilities.csv in (traditionalism: wvs), predicted_probabilities*_<table_key>.tex out
+    table_key: str    # predicted_probabilities*_<table_key>.tex out
+    values_key: str = ""     # si_table_<values_key>_predicted_probabilities.csv in (default: table_key)
+    axis_label: str = ""     # "low → high" label (default: both poles)
+
+    @property
+    def values_stem(self) -> str:
+        return self.values_key or self.table_key
+
+    @property
+    def pole_axis(self) -> str:
+        """Both poles with an arrow, e.g. "particularistic → universalistic"."""
+        return self.axis_label or f"{self.poles[0]} → {self.poles[1]}"
 
 
 CULTURAL_DIMENSIONS: dict[str, CulturalDimension] = {d.key: d for d in (
-    CulturalDimension("universalism", "Universalism", "a_universalism",
-                      "universalism_index", "universalism_index_z_model", "universalism"),
-    CulturalDimension("collectivism", "Collectivism", "b_collectivism",
-                      "collectivism_index", "collectivism_z_model", "collectivism"),
-    CulturalDimension("power_distance", "Power distance", "c_power_distance",
-                      "powerdistance_index", "power_distance_z_model", "powerdistance"),
-    CulturalDimension("traditionalism", "Traditionalism", "d_traditionalism",
-                      "traditionalism_index",
+    CulturalDimension("universalism", "Universalism", ("particularistic", "universalistic"), False,
+                      "a_universalism", "universalism_index", "universalism_index_z_model",
+                      "universalism"),
+    CulturalDimension("collectivism", "Collectivism", ("individualistic", "collectivistic"), True,
+                      "b_collectivism", "collectivism_index", "collectivism_z_model",
+                      "collectivism"),
+    CulturalDimension("power_distance", "Power distance",
+                      ("low power distance", "high power distance"), True,
+                      "c_power_distance", "powerdistance_index", "power_distance_z_model",
+                      "powerdistance", axis_label="low → high power distance"),
+    CulturalDimension("traditionalism", "Traditionalism", ("secular", "traditional"), True,
+                      "d_traditionalism", "traditionalism_index",
                       "traditionalism_index_z_model (higher = more traditional)",
-                      "traditionalism"),
+                      "traditionalism", values_key="wvs"),
 )}
+# `panel` value of the Figure 3 tables -> dimension label.
+PANEL_LABELS: dict[str, str] = {d.panel: d.label for d in CULTURAL_DIMENSIONS.values()}
 
 # Diverging scale of the cultural dimensions (maps and the Figure 3 strip):
 # low pole (brown) -> neutral at z = 0 -> high pole (purple).
 CULTURE_PALETTE: tuple[str, ...] = ("#9D7116", "#E6CF8F", "#E8E7E2", "#C5B7D8", "#523381")
 CULTURE_LOW_COLOR, CULTURE_HIGH_COLOR = "#7A5712", "#523381"   # pole labels
 MISSING_COLOR = "#DCDCDC"                                      # countries without data
-
-# Categorical palette for anything without a fixed color (tableau-like).
-CATEGORICAL_PALETTE: tuple[str, ...] = (
-    "#1267B3", "#FF7F0E", "#16A03A", "#E51A2D",
-    "#8C3F22", "#8E63C7", "#FF66B3", "#D8A700",
-    "#17BECF", "#7F7F7F", "#BCBD22", "#9467BD",
-)
 
 # ---------------------------------------------------------------------------
 # Survey figures
@@ -150,8 +155,15 @@ MAIN_COLOR = "#4878a8"        # respondents / self-reported
 COMPARE_COLOR = "#d1854f"     # targeted authors / inferred
 RESIDUAL_COLOR = "#e8e8e6"
 RESIDUAL_ALPHA = 0.45
-GRID_COLOR = "#dddddd"
-TEXT_COLOR = "#444444"
+
+# ---------------------------------------------------------------------------
+# Neutral greys, shared by every figure
+# ---------------------------------------------------------------------------
+INK_COLOR = "#222222"         # main text (= axes.labelcolor of paper.mplstyle)
+TEXT_COLOR = "#444444"        # secondary text: annotations, values
+MUTED_COLOR = "#a0a0a0"       # faded text (e.g. non-significant cells)
+REFERENCE_COLOR = "#8c8c8c"   # reference lines (zero, ...) and hatching
+GRID_COLOR = "#dddddd"        # grids, cell borders, rules
 
 # ---------------------------------------------------------------------------
 # Survey answers and inferred demographics

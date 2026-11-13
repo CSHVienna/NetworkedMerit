@@ -23,10 +23,9 @@ EXPECTED_SIGNS = {
 
 def test_signal_registries_agree():
     signals = [s for group in c.SIGNAL_GROUPS.values() for s in group]
-    assert sorted(signals) == sorted(s for g in c.FIG2_SIGNAL_ORDER.values() for s in g)
     assert set(c.SIGNAL_CONTRASTS) == set(signals) == set(c.SIGNAL_IDS)
     assert set(c.PREDICTOR_SIGNALS.values()) == set(signals)
-    assert set(c.GROUP_COLORS) == set(c.FIG2_GROUP_COLORS) == set(c.SIGNAL_GROUPS)
+    assert set(c.GROUP_COLORS) == set(c.SIGNAL_GROUPS)
     assert set(c.SIGNAL_LABELS_WITH_LEVEL) == set(signals)
 
 
@@ -41,6 +40,25 @@ def test_cultural_dimensions():
     dims = list(c.CULTURAL_DIMENSIONS.values())
     assert [d.panel[0] for d in dims] == ["a", "b", "c", "d"]
     assert c.CULTURAL_DIMENSIONS["power_distance"].table_key == "powerdistance"
+    assert c.CULTURAL_DIMENSIONS["traditionalism"].values_stem == "wvs"
+    assert c.CULTURAL_DIMENSIONS["universalism"].pole_axis == "particularistic → universalistic"
+    assert c.CULTURAL_DIMENSIONS["power_distance"].pole_axis == "low → high power distance"
+    assert c.PANEL_LABELS["c_power_distance"] == "Power distance"
+
+
+def test_signal_of():
+    assert contrasts.signal_of("More citations") == "Cumulative advantage"
+    with pytest.raises(KeyError):
+        contrasts.signal_of("unknown")
+
+
+def test_latex_helpers():
+    from libs.effects import latex
+    assert latex.signal_name("Guilt by association") == r"R3\; Guilt-by-association"
+    assert latex.signal_name("Seniority", with_id=False) == "Seniority effect"
+    assert "{-}{-}" in latex.sign_tex("Much less citations")
+    assert latex.shown("Less citations") == "Fewer citations"
+    assert len(latex.define_group_colors()) == 3
 
 
 @pytest.mark.parametrize("contrast, sign", EXPECTED_SIGNS.items())

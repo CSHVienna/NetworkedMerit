@@ -28,14 +28,13 @@ def _latest_version(folder, stem):
     """Highest <N> of ``<folder>/<stem>_v<N>[_...].pdf``, the newest run_all.sh output
     (run_all.sh takes the versions as FIG2_VERSION / FIG3_VERSION); None if there is none."""
     found = [int(m.group(1)) for p in folder.glob(f"{stem}_v*.pdf")
-             if (m := re.fullmatch(rf"{re.escape(stem)}_v(\d+)(_sd\w+)?\.pdf", p.name))]
+             if (m := re.fullmatch(rf"{re.escape(stem)}_v(\d+)(_\w+)?\.pdf", p.name))]
     return str(max(found)) if found else None
 
 
 FIG2_VERSION = _latest_version(paths.AME_PLOTS_DIR, "ame_plot_overall")
 FIG3_VERSION = _latest_version(paths.PREDPROB_PLOTS_DIR, "pred_supergroups_RQ2-5")
-FIG3 = ["--bipolar", "--values-to-show", "all", "--nonsignificant-alpha", "0.1", "--show-random",
-        "--show-culture-colors", "--version", FIG3_VERSION]   # as in run_all.sh
+FIG3 = ["--version", FIG3_VERSION]   # as in run_all.sh: the script's defaults are the paper figure
 
 
 def run(*args):
@@ -58,25 +57,33 @@ def check(out_dir, ref_dir, names):
         assert msg is None, f"{rel}: {msg}"
 
 
-def test_figure2(tmp_path):
+@pytest.mark.parametrize("args, suffix", [([], ""), (["--signal-ids"], "_ids")], ids=["plain", "ids"])
+def test_figure2(tmp_path, args, suffix):
     if FIG2_VERSION is None:
         pytest.skip("no ame_plot_overall_v<N>.pdf in plots/ame/")
-    run("plot_AME_overall.py", "--version", FIG2_VERSION, "--out-dir", tmp_path)
-    check(tmp_path, paths.AME_PLOTS_DIR, [f"ame_plot_overall_v{FIG2_VERSION}.pdf"])
+    run("plot_AME_overall.py", "--version", FIG2_VERSION, *args, "--out-dir", tmp_path)
+    check(tmp_path, paths.AME_PLOTS_DIR, [f"ame_plot_overall_v{FIG2_VERSION}{suffix}.pdf"])
 
 
 @pytest.mark.parametrize("args, suffix", [
-    ([], ""),
-    (["--show-sd-range", "--sd-range-style", "brackets"], "_sdbrackets"),
-    (["--show-sd-range", "--sd-range-style", "strip"], "_sdstrip"),
-    (["--show-sd-range", "--sd-range-style", "box"], "_sdbox"),
-    (["--show-sd-range", "--sd-range-style", "shade"], "_sdrange"),
+    (["--no-show-sd-range"], ""),
+    (["--sd-range-style", "brackets"], "_sdbrackets"),
+    (["--sd-range-style", "strip"], "_sdstrip"),
+    ([], "_sdbox"),                                   # the default: paper figure
+    (["--sd-range-style", "shade"], "_sdrange"),
 ], ids=["plain", "sdbrackets", "sdstrip", "sdbox", "sdrange"])
 def test_figure3(tmp_path, args, suffix):
     if FIG3_VERSION is None:
         pytest.skip("no pred_supergroups_RQ2-5_v<N>.pdf in plots/predprob_culture/")
     run("plot_AME_culture.py", *FIG3, *args, "--out-dir", tmp_path)
     check(tmp_path, paths.PREDPROB_PLOTS_DIR, [f"pred_supergroups_RQ2-5_v{FIG3_VERSION}{suffix}.pdf"])
+
+
+@pytest.mark.parametrize("range_", ["sd", "full"])
+@pytest.mark.parametrize("bh", [False, True], ids=["raw", "bh"])
+def test_figure3_summary(tmp_path, range_, bh):
+    run("plot_AME_culture_summary.py", "--range", range_, *(["--bh"] if bh else []), "--out-dir", tmp_path)
+    check(tmp_path, paths.PREDPROB_PLOTS_DIR, [f"fig3_moderation_summary_{range_}{'_bh' if bh else ''}.pdf"])
 
 
 def test_cultural_values(tmp_path):
@@ -88,7 +95,7 @@ def test_cultural_values(tmp_path):
 
 def test_survey_descriptives(tmp_path):
     figs, tables = tmp_path / "plots", tmp_path / "tables"
-    common = ["--keep-unanswered", "--out-dir", figs, "--table-dir", tables]
+    common = ["--keep-unanswered", "--out-dir", figs, "--tables-dir", tables]
     run("plot_survey_descriptives.py", "SA1", "SA3", "SD1", "SD2", "SD3", "SD4", "SD7", "SD8", *common)
     run("plot_survey_descriptives.py", "SD3_SD4", "--mobility-top", "25", "--mobility-others",
         "--mobility-annotate", "United States", "Australia", "Canada", "Italy", "Germany", "India",
@@ -130,7 +137,7 @@ def test_inference_validation(tmp_path):
 
 def test_multiple_testing_and_tables(tmp_path):
     bh = tmp_path / paths.FIG3_PVALUES_BH_FILE.name
-    run("build_multiple_testing.py", "--out", bh, "--plots-dir", tmp_path)
+    run("build_multiple_testing.py", "--out", bh, "--out-dir", tmp_path)
     check(tmp_path, paths.MULTIPLE_TESTING_DIR, [bh.name])
     check(tmp_path, paths.PREDPROB_PLOTS_DIR, ["fig3_pvalues_bh.pdf"])
 

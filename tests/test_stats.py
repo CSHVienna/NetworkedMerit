@@ -2,18 +2,10 @@
 
 import math
 
-import numpy as np
 import pandas as pd
 import pytest
 
 from libs.utils import stats
-
-
-def test_weighted_mean_sd_matches_repeated_values():
-    mean, sd = stats.weighted_mean_sd([1.0, 3.0], [1, 3])
-    expanded = np.array([1.0, 3.0, 3.0, 3.0])
-    assert mean == pytest.approx(expanded.mean())
-    assert sd == pytest.approx(expanded.std(ddof=1))
 
 
 def test_weighted_quantile():

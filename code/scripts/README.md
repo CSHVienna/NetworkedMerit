@@ -33,16 +33,22 @@ exactly one invited author (the numbers in the paper); without it, homonyms are 
 
 | Output | Script | Main parameters | Reads → writes |
 |---|---|---|---|
-| Fig. 2 | `plot_AME_overall.py` | `--version $FIG2_VERSION` | `results/pre/ame/` → `plots/ame/` |
-| Fig. 3 | `plot_AME_culture.py` | `--version $FIG3_VERSION --bipolar --values-to-show all --nonsignificant-alpha 0.1 --show-random --show-culture-colors`; plain and with `--show-sd-range --sd-range-style box\|strip\|brackets\|shade` ² | `results/pre/predicted_probabilities/` → `plots/predprob_culture/` |
-| SI, BH correction of Fig. 3 | `build_multiple_testing.py` | | `fig3_pvalues_all_panels.csv` → `results/post/multiple_testing/`, `plots/predprob_culture/fig3_pvalues_bh.pdf` |
+| Fig. 2 | `plot_AME_overall.py` | `--version $FIG2_VERSION`; without and with `--signal-ids` ("R1: Broker advantage", file name `_ids`) | `results/pre/ame/` → `plots/ame/` |
+| Fig. 3 | `plot_AME_culture.py` | `--version $FIG3_VERSION` (the defaults are the paper figure, with the ± 1 SD box); `--sd-range-style strip\|brackets\|shade` for the other range styles, `--no-show-sd-range` without it ² | `results/pre/predicted_probabilities/`, `results/pre/predicted_probabilities_mean_sd/` (± 1 SD) → `plots/predprob_culture/` |
+| SI, summary of Fig. 3 | `plot_AME_culture_summary.py` | `--range sd\|full`, with and without `--bh` (four runs) | `results/pre/predicted_probabilities/`, `results/pre/predicted_probabilities_mean_sd/` → `plots/predprob_culture/fig3_moderation_summary_<range>[_bh].pdf` |
+| SI, BH correction of Fig. 3 | `build_multiple_testing.py` | `--out`, `--out-dir` | `fig3_pvalues_all_panels.csv` → `results/post/multiple_testing/`, `plots/predprob_culture/fig3_pvalues_bh.pdf` |
 | SI, cultural values per country | `plot_cultural_values.py` | | `results/pre/cultural_indices/` → `plots/cultural_values/` |
 | SI Table A1, conjoint attributes | `build_attributes_table.py` | | (defined in `code/libs/effects/attributes_table.py`) → `results/post/latex/conjoint_attributes/` |
 | SI Table A7, base model | `build_ame_table.py` | | `results/_provisional/` → `results/post/latex/average_marginal_effects/` |
-| SI tables, predicted probabilities | `build_predprob_tables.py` | | `results/pre/predicted_probabilities_mean_sd/` → `results/post/latex/predicted_probabilities/` |
+| SI tables, predicted probabilities | `build_predprob_tables.py` | `--layouts compact_fig3` (default, in the SI; also `compact_simple`, `og`) → `predicted_probabilities_<layout>_<dimension>.tex` | `results/pre/predicted_probabilities_mean_sd/` → `results/post/latex/predicted_probabilities/` |
 
-² The respondent mean ± 1 SD as a box (`_sdbox`, in the paper) or brackets (`_sdstrip`)
-on the color bar, brackets over the subplot (`_sdbrackets`) or a shaded band (`_sdrange`).
+² The respondent mean ± 1 SD (the Low / Mean / High of the SI tables, read from
+`results/pre/predicted_probabilities_mean_sd/`) as a box (`_sdbox`, in the paper, the
+default style) or brackets (`_sdstrip`) on the color bar, brackets over the subplot
+(`_sdbrackets`) or a shaded band (`_sdrange`).
+
+All figure scripts take `--out-dir` and `--ext`; table folders are `--tables-dir`; the
+significance threshold `--alpha` defaults to `ALPHA` (0.05) in `libs/utils/constants.py`.
 
 ## Other
 

@@ -27,7 +27,7 @@ from libs.country import pipeline  # noqa: E402
 from libs.html import build_country_cluster_report_context, render_country_cluster_report  # noqa: E402
 from libs.utils import paths  # noqa: E402
 from libs.utils.cli import make_parser  # noqa: E402
-from libs.utils.ios import ensure_dir  # noqa: E402
+from libs.utils.ios import ensure_dir, save_figure  # noqa: E402
 from libs.visuals import country as country_visuals  # noqa: E402
 from libs.visuals import matrix as matrix_visuals  # noqa: E402
 
@@ -72,14 +72,13 @@ def main():
 
     # --- figures ------------------------------------------------------------------
     for mode, r in results.items():
-        fn = plots_dir / f"index_correlation_heatmap_{mode}.pdf"
-        country_visuals.plot_correlation_heatmap(r.correlation, save_path=fn, show=False)
+        fig = country_visuals.plot_correlation_heatmap(r.correlation)
+        save_figure(fig, plots_dir / f"index_correlation_heatmap_{mode}")
         for metric, spec in pipeline.similarity_eval(r, args.threshold).items():
-            fn = plots_dir / f"country_clusters_similarity_{metric}_{mode}.pdf"
-            matrix_visuals.plot_symmetric_heatmap(spec["df"], title=spec["title"], cbar_label=metric,
-                                                  save_path=fn, show=False, dpi=600,
-                                                  figsize=(16, 16))
-            print("saved", fn)
+            fig = matrix_visuals.plot_symmetric_heatmap(spec["df"], title=spec["title"], cbar_label=metric,
+                                                        figsize=(16, 16))
+            for fn in save_figure(fig, plots_dir / f"country_clusters_similarity_{metric}_{mode}"):
+                print("saved", fn)
 
     # --- HTML report ----------------------------------------------------------------
     report_path = plots_dir / "country_clusters_report.html"

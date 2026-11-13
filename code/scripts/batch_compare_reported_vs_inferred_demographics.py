@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # <root>/code
 from libs.survey import demographics as dem  # noqa: E402
 from libs.survey.questions import QUALTRICS_COLUMNS, QUESTIONS  # noqa: E402
 from libs.utils import paths  # noqa: E402
-from libs.utils.cli import check_dirs, make_parser  # noqa: E402
+from libs.utils.cli import add_figure_args, check_dirs, make_parser  # noqa: E402
 from libs.utils.ios import ensure_dir, save_figure  # noqa: E402
 from libs.visuals.style import set_paper_style  # noqa: E402
 from libs.visuals.survey import grouped_bars  # noqa: E402
@@ -59,9 +59,7 @@ def parse_args():
                          "categories are never collapsed). Default: all categories")
     ap.add_argument("--title", nargs="?", const="auto", default=None,
                     help="plot title (no value: the question text)")
-    ap.add_argument("--ext", nargs="+", default=["pdf"], help="figure formats")
-    ap.add_argument("--out-dir", type=Path, default=paths.INFERENCE_PLOTS_DIR,
-                    help="folder for the figure (default: %(default)s)")
+    add_figure_args(ap, paths.INFERENCE_PLOTS_DIR, version=False)
     ap.add_argument("--tables-dir", type=Path, default=paths.INFERENCE_VALIDATION_DIR,
                     help="folder for the metrics and confusion tables (default: %(default)s)")
     ap.add_argument("--match-dir", type=Path, default=paths.NAME_MATCH_FILE.parent,

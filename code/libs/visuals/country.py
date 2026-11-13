@@ -2,7 +2,6 @@
 
 import io
 import re
-from pathlib import Path
 from typing import Optional
 
 import matplotlib.pyplot as plt
@@ -62,12 +61,10 @@ def plot_metric_timeseries(df, index_code, countries=None):
 def plot_correlation_heatmap(
     corr_mat: pd.DataFrame,
     *,
-    save_path: Optional[Path | str] = None,
-    show: bool = True,
     ax: Optional[plt.Axes] = None,
     title: str = "Correlation between indices (pairwise complete; lower triangle)",
 ) -> plt.Figure:
-    """Plot index×index correlation heatmap (upper triangle masked). Optionally save and/or show."""
+    """Plot index×index correlation heatmap (upper triangle masked); returns the figure."""
     mask = np.triu(np.ones_like(corr_mat, dtype=bool), k=1)
     if ax is None:
         fig, ax = plt.subplots(figsize=(14, 12))
@@ -88,12 +85,6 @@ def plot_correlation_heatmap(
     ax.set_title(title)
     plt.xticks(rotation=45, ha="right")
     plt.tight_layout()
-    if save_path is not None:
-        fig.savefig(save_path, bbox_inches="tight")
-    if show:
-        plt.show()
-    else:
-        plt.close(fig)
     return fig
 
 

@@ -19,6 +19,7 @@ set -euo pipefail
 
 # Version of each paper figure (required): plots/ame/ame_plot_overall_v<FIG2_VERSION>.pdf,
 # plots/predprob_culture/pred_supergroups_RQ2-5_v<FIG3_VERSION>[_sd<style>].pdf
+# (Figure 2 is written twice: without and with signal IDs, ..._v<FIG2_VERSION>_ids.pdf)
 missing=()
 for v in FIG2_VERSION FIG3_VERSION; do
   [[ "${!v:-}" =~ ^[0-9]+$ ]] || missing+=("$v")
@@ -46,27 +47,34 @@ step() { echo; echo "=== $*"; }
 step "SI: conjoint attributes table (A1)"
 "$PY" "$S/build_attributes_table.py" --out-dir "$TEX/conjoint_attributes"
 
-step "Figure 2: overall AMEs, and their SI table (A7)"
+step "Figure 2: overall AMEs (without and with signal IDs), and their SI table (A7)"
 "$PY" "$S/plot_AME_overall.py" --version "$FIG2_VERSION" --out-dir "$P/ame"
+"$PY" "$S/plot_AME_overall.py" --version "$FIG2_VERSION" --out-dir "$P/ame" --signal-ids
 "$PY" "$S/build_ame_table.py" --out-dir "$TEX/average_marginal_effects"
 
-step "Figure 3: predicted probabilities (plain, then respondent mean +- 1 SD as box, strip, brackets, shade)"
-FIG3=(--bipolar --values-to-show all --nonsignificant-alpha 0.1
-      --show-random --show-culture-colors --out-dir "$P/predprob_culture")
-"$PY" "$S/plot_AME_culture.py" "${FIG3[@]}" --version "$FIG3_VERSION"
+step "Figure 3: predicted probabilities (respondent mean +- 1 SD as box = paper, strip, brackets, shade; then plain)"
+# the script's defaults are the paper figure (box)
+FIG3=(--version "$FIG3_VERSION" --out-dir "$P/predprob_culture")
 for style in box strip brackets shade; do
-  "$PY" "$S/plot_AME_culture.py" "${FIG3[@]}" --version "$FIG3_VERSION" --show-sd-range --sd-range-style "$style"
+  "$PY" "$S/plot_AME_culture.py" "${FIG3[@]}" --sd-range-style "$style"
+done
+"$PY" "$S/plot_AME_culture.py" "${FIG3[@]}" --no-show-sd-range
+
+step "SI: summary of Figure 3 (change per line: respondent mean +- 1 SD and full range; uncorrected and BH)"
+for range in sd full; do
+  "$PY" "$S/plot_AME_culture_summary.py" --range "$range" --out-dir "$P/predprob_culture"
+  "$PY" "$S/plot_AME_culture_summary.py" --range "$range" --bh --out-dir "$P/predprob_culture"
 done
 
 step "SI: multiple-testing correction of Figure 3, predicted-probability tables"
-"$PY" "$S/build_multiple_testing.py" --out "$BH" --plots-dir "$P/predprob_culture"
+"$PY" "$S/build_multiple_testing.py" --out "$BH" --out-dir "$P/predprob_culture"
 "$PY" "$S/build_predprob_tables.py" --pvalues-file "$BH" --out-dir "$TEX/predicted_probabilities"
 
 step "SI: cultural values per country"
 "$PY" "$S/plot_cultural_values.py" --out-dir "$P/cultural_values"
 
 step "SI: survey descriptives"
-DESC=(--keep-unanswered --out-dir "$P/descriptives" --table-dir "$R/post/descriptives")
+DESC=(--keep-unanswered --out-dir "$P/descriptives" --tables-dir "$R/post/descriptives")
 "$PY" "$S/plot_survey_descriptives.py" SA1 SA3 SD1 SD2 SD3 SD4 SD7 SD8 "${DESC[@]}"
 "$PY" "$S/plot_survey_descriptives.py" SD3_SD4 "${DESC[@]}" --mobility-top 25 --mobility-others \
     --mobility-annotate "United States" Australia Canada Italy Germany India

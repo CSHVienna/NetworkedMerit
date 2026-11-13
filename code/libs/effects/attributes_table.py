@@ -1,9 +1,8 @@
 r"""SI LaTeX table of the conjoint design (Table A1, si:tbl:attributes).
 
 One row per randomized attribute: its levels and the network effect it tests.
-Same look as the other SI tables (A7, `libs.effects.ame_tables`; A8--A11,
-`libs.effects.predprob_tables` with ``FIG3_STYLE``): rows in Figure 3 order
-with its IDs (R1, ..., A3), shaded and colored group-title rows.
+Same look as the other SI tables (A7, A8--A11; `libs.effects.latex`): rows in
+Figure 3 order with its IDs (R1, ..., A3), shaded and colored group-title rows.
 
 The table holds no estimates; its text is `ATTRIBUTES` below, keyed by signal
 (`libs.utils.constants.SIGNAL_GROUPS`), so the order and IDs are those of the
@@ -14,8 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from libs.effects.predprob_tables import FIG3_STYLE, _color_name, _group_title_rows
-from libs.utils.constants import GROUP_COLORS, SIGNAL_GROUPS, SIGNAL_IDS
+from libs.effects import latex
+from libs.utils.constants import SIGNAL_GROUPS, SIGNAL_IDS
 
 
 @dataclass(frozen=True)
@@ -79,11 +78,11 @@ def _body() -> list[str]:
     out = []
     for gi, (group, signals) in enumerate(SIGNAL_GROUPS.items()):
         if gi:
-            out.append(r"\addlinespace[4pt]")
-        out += _group_title_rows(group, FIG3_STYLE, ncols=3)
+            out.append(latex.GROUP_GAP)
+        out += latex.group_title_rows(group, ncols=3)
         for si, signal in enumerate(signals):
             if si:
-                out.append(r"\addlinespace[2pt]")
+                out.append(latex.SIGNAL_GAP)
             a = ATTRIBUTES[signal]
             out.append(rf"{a.name} & {'; '.join(a.levels)} & {_effect(signal, a)}\\")
     return out
@@ -97,10 +96,8 @@ def make_table(spec: AttributesTableSpec = SPEC) -> str:
         r"\centering",
         r"\caption{" + CAPTION + "\n}",
         rf"\label{{{spec.label}}}",
-        *[rf"\definecolor{{{_color_name(g)}}}{{HTML}}{{{h.lstrip('#')}}}" for g, h in GROUP_COLORS.items()],
-        r"\footnotesize",
-        r"\setlength{\tabcolsep}{4pt}",
-        r"\renewcommand{\arraystretch}{0.95}",
+        *latex.define_group_colors(),
+        *latex.COMPACT_SETUP,
         rf"\begin{{tabular}}{{@{{}}{cols}@{{}}}}",
         r"\toprule",
         r"Attribute & Levels & Network effect tested\\",

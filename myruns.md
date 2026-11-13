@@ -1,7 +1,14 @@
 # Runs all-in-one
 
-```python 
-FIG2_VERSION=6 FIG3_VERSION=24 bash code/scripts/run_all.sh
+```bash
+PYTHON=~/.conda/envs/py314PerceptionsNetworkFairness/bin/python FIG2_VERSION=7 FIG3_VERSION=25 bash code/scripts/run_all.sh
+```
+
+# Once, before everything (needs the email list)
+
+```bash
+### Gender, country and race counts of all invited authors -> results/pre/emails_summary/
+python code/scripts/build_targeted_cache.py
 ```
 
 # Runs one-by-one
@@ -9,85 +16,97 @@ FIG2_VERSION=6 FIG3_VERSION=24 bash code/scripts/run_all.sh
 ## Figure 2
 *AME results*
 
-```python
-python code/scripts/plot_AME_overall.py --input results/pre/ame/fig2.csv --version 5 --out-dir plots/ame/ --ext pdf
+```bash
+### Signal names only ("Broker advantage")
+python code/scripts/plot_AME_overall.py --input results/pre/ame/fig2.csv --version 7 --out-dir plots/ame/ --ext pdf
+
+### Signal names with their Figure 3 IDs ("R1: Broker advantage"); file name ends in _ids
+python code/scripts/plot_AME_overall.py --input results/pre/ame/fig2.csv --version 7 --out-dir plots/ame/ --ext pdf --signal-ids
 ```
 
 ## Figure 3
 *Prediction probabilities by culture*
 
-```python
-### Regular figure
-python code/scripts/plot_AME_culture.py --values-file results/pre/predicted_probabilities/fig3_values_all_panels.csv --pvalues-file results/pre/predicted_probabilities/fig3_pvalues_all_panels.csv --out-dir plots/predprob_culture/ --version 23 --bipolar --values-to-show all --nonsignificant-alpha 0.1 --show-random --show-culture-colors --ext pdf
+```bash
+### Paper figure (the defaults): range box on the color bar (respondent mean +/- 1 SD) -> ..._v25_sdbox.pdf
+python code/scripts/plot_AME_culture.py --values-file results/pre/predicted_probabilities/fig3_values_all_panels.csv --pvalues-file results/pre/predicted_probabilities/fig3_pvalues_all_panels.csv --values-dir results/pre/predicted_probabilities_mean_sd/ --out-dir plots/predprob_culture/ --version 25 --ext pdf
+
+### Without the range -> ..._v25.pdf
+python code/scripts/plot_AME_culture.py --out-dir plots/predprob_culture/ --version 25 --ext pdf --no-show-sd-range
+
+### Other range styles: strip (_sdstrip), brackets (_sdbrackets), shade (_sdrange)
+python code/scripts/plot_AME_culture.py --out-dir plots/predprob_culture/ --version 25 --ext pdf --sd-range-style strip
 ```
 
-```python
-### Figure with range box on the color bar (mean +/- SD)
-python code/scripts/plot_AME_culture.py --values-file results/pre/predicted_probabilities/fig3_values_all_panels.csv --pvalues-file results/pre/predicted_probabilities/fig3_pvalues_all_panels.csv --out-dir plots/predprob_culture/ --version 23 --bipolar --values-to-show all --nonsignificant-alpha 0.1 --show-random --show-culture-colors --ext pdf --show-sd-range --sd-range-style box
-```
+### Summary
 
-```python
-### Figure with range brackets on the color bar (mean +/- SD)
-python code/scripts/plot_AME_culture.py --values-file results/pre/predicted_probabilities/fig3_values_all_panels.csv --pvalues-file results/pre/predicted_probabilities/fig3_pvalues_all_panels.csv --out-dir plots/predprob_culture/ --version 23 --bipolar --values-to-show all --nonsignificant-alpha 0.1 --show-random --show-culture-colors --ext pdf --show-sd-range --sd-range-style strip
-```
+```bash
+# respondent mean ± 1 SD, uncorrected p
+python code/scripts/plot_AME_culture_summary.py --range sd --out-dir plots/predprob_culture/
 
-```python
-### Figure with range brackets over the whole subplot (mean +/- SD)
-python code/scripts/plot_AME_culture.py --values-file results/pre/predicted_probabilities/fig3_values_all_panels.csv --pvalues-file results/pre/predicted_probabilities/fig3_pvalues_all_panels.csv --out-dir plots/predprob_culture/ --version 23 --bipolar --values-to-show all --nonsignificant-alpha 0.1 --show-random --show-culture-colors --ext pdf --show-sd-range --sd-range-style brackets
-```
+# respondent mean ± 1 SD, BH-adjusted p
+python code/scripts/plot_AME_culture_summary.py --range sd --bh --out-dir plots/predprob_culture/
 
-```python
-### Figure with shaded range (mean +/- SD)
-python code/scripts/plot_AME_culture.py --values-file results/pre/predicted_probabilities/fig3_values_all_panels.csv --pvalues-file results/pre/predicted_probabilities/fig3_pvalues_all_panels.csv --out-dir plots/predprob_culture/ --version 23 --bipolar --values-to-show all --nonsignificant-alpha 0.1 --show-random --show-culture-colors --ext pdf --show-sd-range --sd-range-style shade
+# lowest → highest-scoring country, uncorrected p
+python code/scripts/plot_AME_culture_summary.py --range full --out-dir plots/predprob_culture/
+
+# lowest → highest-scoring country, BH-adjusted p
+python code/scripts/plot_AME_culture_summary.py --range full --bh --out-dir plots/predprob_culture/
 ```
 
 # Supplementary
 
-```python
+```bash
 ### Worldmaps with barplots of cultural values
 python code/scripts/plot_cultural_values.py --ncols 3 --width 730 --row-height 12 --ext pdf --out-dir plots/cultural_values/
 ```
 
-```python
+```bash
 ### Distributions of respondents by survey question
-python code/scripts/plot_survey_descriptives.py SA1 SA3 SD1 SD2 SD3 SD4 SD7 SD8 --ext pdf --out-dir plots/descriptives/ --keep-unanswered --frequencies results/pre/respondents_summary/SI_counts_descriptives_N5883.csv 
+python code/scripts/plot_survey_descriptives.py SA1 SA3 SD1 SD2 SD3 SD4 SD7 SD8 --ext pdf --out-dir plots/descriptives/ --tables-dir results/post/descriptives/ --keep-unanswered --frequencies results/pre/respondents_summary/SI_counts_descriptives_N5883.csv
 ```
 
-```python
+```bash
 ### Distributions of respondents by survey question: Mobility
-python code/scripts/plot_survey_descriptives.py SD3_SD4 --ext pdf --out-dir plots/descriptives/ --keep-unanswered --mobility results/pre/respondents_summary/SI_mobility_SD3_birth_vs_SD4_residence_N5883.csv --mobility-top 25 --mobility-others --mobility-annotate "United States" Australia Canada Italy Germany India
+python code/scripts/plot_survey_descriptives.py SD3_SD4 --ext pdf --out-dir plots/descriptives/ --tables-dir results/post/descriptives/ --keep-unanswered --mobility results/pre/respondents_summary/SI_mobility_SD3_birth_vs_SD4_residence_N5883.csv --mobility-top 25 --mobility-others --mobility-annotate "United States" Australia Canada Italy Germany India
+```
+
+## Multiple testing (before the LaTeX tables: the predicted-probability tables read its CSV)
+
+```bash
+### Benjamini-Hochberg correction of the Figure 3 p-values (table and figure)
+python code/scripts/build_multiple_testing.py --pvalues-file results/pre/predicted_probabilities/fig3_pvalues_all_panels.csv --out results/post/multiple_testing/fig3_pvalues_all_panels_bh.csv --out-dir plots/predprob_culture/
 ```
 
 ## LaTeX tables
 
-```python
+```bash
 ### Conjoint attributes (Table A1)
 python code/scripts/build_attributes_table.py --out-dir results/post/latex/conjoint_attributes/
 ```
 
-```python
+```bash
 ### Average marginal effects of the base model (Table A7; inputs still provisional)
 python code/scripts/build_ame_table.py --ames-file results/_provisional/base_ames.csv --summary-file results/_provisional/base_model_summary.csv --out-dir results/post/latex/average_marginal_effects/
 ```
 
-```python
+```bash
 ### Predicted probabilities at the respondent mean -/+ 1 SD (one table per cultural dimension)
-python code/scripts/build_predprob_tables.py --values-dir results/pre/predicted_probabilities_mean_sd/ --country-file results/pre/predicted_probabilities/fig3_country_indices.csv --out-dir results/post/latex/predicted_probabilities/
+### Figure 3 layout only (in the SI) -> predicted_probabilities_compact_fig3_<dimension>.tex
+python code/scripts/build_predprob_tables.py --values-dir results/pre/predicted_probabilities_mean_sd/ --country-file results/pre/predicted_probabilities/fig3_country_indices.csv --pvalues-file results/post/multiple_testing/fig3_pvalues_all_panels_bh.csv --out-dir results/post/latex/predicted_probabilities/
+
+### Also the other layouts -> predicted_probabilities_compact_simple_<dimension>.tex, predicted_probabilities_og_<dimension>.tex
+python code/scripts/build_predprob_tables.py --out-dir results/post/latex/predicted_probabilities/ --layouts compact_fig3 compact_simple og
 ```
 
 # Optional
 
-```python
-### Benjamini-Hochberg correction of the Figure 3 p-values (table and figure)
-python code/scripts/build_multiple_testing.py --pvalues-file results/pre/predicted_probabilities/fig3_pvalues_all_panels.csv --out results/post/multiple_testing/fig3_pvalues_all_panels_bh.csv --plots-dir plots/predprob_culture/
-```
-
-```python
+```bash
 ### Distributions of respondents by survey question: Mobility, back-to-back bars
-python code/scripts/plot_survey_descriptives.py SD3_SD4 --ext pdf --out-dir plots/descriptives/ --keep-unanswered --mobility results/pre/respondents_summary/SI_mobility_SD3_birth_vs_SD4_residence_N5883.csv --mobility-top 25 --mobility-others --mobility-sideways
+python code/scripts/plot_survey_descriptives.py SD3_SD4 --ext pdf --out-dir plots/descriptives/ --tables-dir results/post/descriptives/ --keep-unanswered --mobility results/pre/respondents_summary/SI_mobility_SD3_birth_vs_SD4_residence_N5883.csv --mobility-top 25 --mobility-others --mobility-sideways
 ```
 
-```python
+```bash
 ### Reported vs inferred demographics (SD1 gender, SD4 country, SD7 ethnicity; needs the non-public survey export)
 ### Also builds the name-match file the annotation tool below reads.
 ### Each question twice: with all matched respondents, and with --unique-candidates
@@ -99,7 +118,7 @@ for q in SD1 SD4 SD7; do
 done
 ```
 
-```python
+```bash
 ### Validation of the inferred demographics
 
 ### 1. FIRST (once, interactive): hand-check 100 random name matches; answers are saved after each key,
@@ -110,7 +129,7 @@ python code/scripts/annotate_name_matches.py --match-file data/survey/respondent
 python code/scripts/build_inference_validation.py --tables-dir results/post/inference_validation/ --out-dir plots/inference/ --annotation data/survey/respondents_metadata/email_metadata_name_match_annotation_size100.csv
 ```
 
-```python
+```bash
 ### Country indices: clusters, correlations, HTML report
 python code/scripts/build_country_indices.py --out-dir results/post/country_indices/ --cache-file results/post/country_indices/country_indices.parquet
 ```

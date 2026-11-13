@@ -17,6 +17,7 @@ import pandas as pd
 from sklearn.cluster import AgglomerativeClustering, KMeans
 from sklearn.preprocessing import StandardScaler
 
+from .loaders.base import excel_engine
 from .normalize import resolve
 
 
@@ -200,13 +201,6 @@ def _load_country_matrix(
     return info, matrix
 
 
-def _excel_engine(path: Path) -> str:
-    """Use xlrd for .xls, openpyxl for .xlsx."""
-    if path.suffix.lower() == ".xls":
-        return "xlrd"
-    return "openpyxl"
-
-
 def _load_country_membership_table(
     data: str | Path | pd.DataFrame | None,
     *,
@@ -268,7 +262,7 @@ def _load_country_membership_table(
         if suffix == ".csv":
             df = pd.read_csv(path, sep=csv_sep)
         elif suffix in (".xls", ".xlsx"):
-            engine = _excel_engine(path)
+            engine = excel_engine(path)
             df = pd.read_excel(path, engine=engine)
         else:
             raise ValueError(f"Unsupported table file type: {suffix!r} (expected .csv, .xls, or .xlsx).")

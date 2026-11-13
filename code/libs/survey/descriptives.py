@@ -348,6 +348,27 @@ def harmonize_targeted(counts: pd.Series, attribute: str) -> pd.Series:
     return counts.groupby(keys).sum()
 
 
+def targeted_counts(attribute: str, path: str | Path = TARGETED_CACHE) -> pd.Series:
+    """Counts of one targeted attribute in survey categories (`load_targeted`,
+    then `harmonize_targeted`)."""
+    return harmonize_targeted(load_targeted(attribute, path), attribute)
+
+
+def respondent_answers(freq: pd.DataFrame, question: str) -> tuple[pd.Series | None, str]:
+    """(counts per answer, unanswered included; "") of one question, or
+    (None, why not) when the SI table has no usable version of it: the
+    question is missing, or its multi-select counts fail `check_multi_select`."""
+    if question not in available_questions(freq):
+        return None, f"{question}: not in the SI table yet"
+    counts = question_counts(freq, question, keep_unanswered=True).iloc[0]
+    if is_multi_select(freq, question):
+        try:
+            check_multi_select(counts, n_respondents(freq))
+        except ValueError as err:
+            return None, f"{question}: {err}"
+    return counts, ""
+
+
 def short_country_names(counts: pd.Series, residuals=RESIDUALS) -> pd.Series:
     """Relabel country answers with their short names (`libs.country.short_name`,
     e.g. "United States of America" -> "United States") and sum duplicates."""
@@ -415,7 +436,7 @@ def respondents_vs_targeted(freq: pd.DataFrame, question: str, spec: Question,
     """% per answer of respondents and of targeted authors (one column each),
     the divergence between them as text, and the sizes as text."""
     respondents, base, multi = single_item_answers(freq, question, spec, keep_unanswered)
-    targeted = harmonize_targeted(load_targeted(spec.target, targeted_cache), spec.target)
+    targeted = targeted_counts(spec.target, targeted_cache)
     n_targeted = int(targeted.sum())
     groups = {f"Respondents (N={base:,})": shares(respondents, base),
               f"Targeted authors (N={n_targeted:,})": shares(targeted)}
@@ -440,7 +461,7 @@ def load_mobility(path: str | Path) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------------------
-# Numbers quoted in the paper (code/notebooks/3_descriptives.ipynb)
+# Numbers quoted in the paper (code/notebooks/3_respondents_descriptives.ipynb)
 # ---------------------------------------------------------------------------
 def age_counts(birth_years: pd.Series, survey_year: int) -> pd.Series:
     """Respondents per age (index sorted), from counts per birth year; non-year

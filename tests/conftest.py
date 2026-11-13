@@ -12,6 +12,20 @@ matplotlib.use("Agg")
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "code"))
 
+import synthetic  # noqa: E402  (needs `libs` on the path)
+
+
+@pytest.fixture
+def fig3_files(tmp_path):
+    """Synthetic Figure 3 inputs in ``tmp_path``: values.csv, pvalues.csv,
+    countries.csv and the SI-table probability files at the respondent mean -/+ 1 SD."""
+    values, pvalues = synthetic.fig3_tables()
+    values.to_csv(tmp_path / "values.csv", index=False)
+    pvalues.to_csv(tmp_path / "pvalues.csv", index=False)
+    synthetic.country_indices().to_csv(tmp_path / "countries.csv", index=False)
+    synthetic.write_predprob_mean_sd(tmp_path)
+    return tmp_path
+
 
 def pytest_addoption(parser):
     parser.addoption("--regression", action="store_true",

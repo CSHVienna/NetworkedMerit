@@ -4,21 +4,25 @@ import matplotlib.pyplot as plt
 import matplotlib.transforms as transforms
 from matplotlib.lines import Line2D
 
+from libs.effects.contrasts import sort_contrasts
 from libs.effects.loaders import normalize_fig2
-from libs.utils.constants import (CONTRAST_DISPLAY_LABELS, FIG2_GROUP_COLORS, FIG2_SIGNAL_ORDER,
-                                  SIGNAL_LABELS)
+from libs.utils.constants import (CONTRAST_DISPLAY_LABELS, GROUP_COLORS, REFERENCE_COLOR, SIGNAL_GROUPS,
+                                  SIGNAL_IDS, SIGNAL_LABELS)
 from libs.visuals.style import FIG_WIDTH, fontsize, tint
 
 TITLE = "Overall average marginal effects (AME)"
 
 
-def plot_ame_forest(df, figsize=(FIG_WIDTH["full"], 5.25), xlim=(-0.32, 0.32), save_path=None,
-                    group_label_align="center", group_legend=False,
-                    group_colors=FIG2_GROUP_COLORS, signal_order=FIG2_SIGNAL_ORDER):
+def plot_ame_forest(df, figsize=(FIG_WIDTH["full"], 5.25), xlim=(-0.32, 0.32),
+                    group_label_align="center", group_legend=False, signal_ids=False,
+                    group_colors=GROUP_COLORS, signal_groups=SIGNAL_GROUPS):
     """AME with its CI per level, grouped by signal and signal group (domain).
 
-    ``df``: `libs.effects.load_fig2` output (or fig2.csv as read). Levels are
-    striped in a light tint of their group color. ``group_legend`` shows the
+    ``df``: `libs.effects.load_fig2` output (or fig2.csv as read). Groups and
+    signals follow ``signal_groups`` and the levels of a signal `CONTRAST_ORDER`,
+    so rows are in the order of the Figure 3 legend. Levels are
+    striped in a light tint of their group color. ``signal_ids`` prefixes each
+    signal name with its Figure 3 ID ("R1: Broker advantage"). ``group_legend`` shows the
     groups as a legend on top instead of a column of names on the left,
     placed at the "center" or "top" of their rows (``group_label_align``).
     Sizes are printed sizes: fonts from `paper.mplstyle`, figsize in inches.
@@ -30,13 +34,13 @@ def plot_ame_forest(df, figsize=(FIG_WIDTH["full"], 5.25), xlim=(-0.32, 0.32), s
     # --- vertical layout: a header row per signal, one row per level ---------
     rows, group_headers, subgroup_headers = [], [], []
     y = 0
-    for domain, signals in signal_order.items():
+    for domain, signals in signal_groups.items():
         group_start, first_row_y, last_row_y = y, None, None
         stripe = 0  # zebra index, reset per group
         for signal in signals:
             subgroup_headers.append((y, domain, signal))
             y += 0.9
-            sub = df[(df["domain"] == domain) & (df["signal"] == signal)]
+            sub = sort_contrasts(df[(df["domain"] == domain) & (df["signal"] == signal)], "level")
             for _, r in sub.iterrows():
                 rows.append((y, r, stripe))
                 stripe += 1
@@ -67,7 +71,7 @@ def plot_ame_forest(df, figsize=(FIG_WIDTH["full"], 5.25), xlim=(-0.32, 0.32), s
         ax.errorbar(ame, yy, xerr=[[ame - r["ci_low"]], [r["ci_high"] - ame]],
                     fmt="o", color=color, ecolor=color, markersize=4,
                     elinewidth=1.2, capsize=2, capthick=1.2, zorder=3)
-    ax.axvline(0, color="0.55", linewidth=0.6, zorder=1)   # zero reference
+    ax.axvline(0, color=REFERENCE_COLOR, linewidth=0.6, zorder=1)   # zero reference
     ax.set_yticks([yy for yy, _, _ in rows])
     ax.set_yticklabels([CONTRAST_DISPLAY_LABELS.get(r["level"], r["level"]) for _, r, _ in rows],
                        fontsize=fontsize(), ha="right")
@@ -76,11 +80,11 @@ def plot_ame_forest(df, figsize=(FIG_WIDTH["full"], 5.25), xlim=(-0.32, 0.32), s
     label_transform = transforms.blended_transform_factory(ax.transAxes, ax.transData)
     if group_legend:
         handles = [Line2D([0], [0], marker="o", linestyle="none", color=group_colors[d],
-                          markersize=5, label=d) for d in signal_order]
+                          markersize=5, label=d) for d in signal_groups]
         legend = ax.legend(handles=handles, ncol=3, loc="lower center",
                            bbox_to_anchor=(0.5, 1.0), frameon=False, handletextpad=0.4,
                            columnspacing=1.6, fontsize=fontsize("axes.titlesize"))
-        for text, domain in zip(legend.get_texts(), signal_order):
+        for text, domain in zip(legend.get_texts(), signal_groups):
             text.set_color(group_colors[domain])
             text.set_fontweight("bold")
     else:
@@ -91,7 +95,9 @@ def plot_ame_forest(df, figsize=(FIG_WIDTH["full"], 5.25), xlim=(-0.32, 0.32), s
 
     # --- signal names: bold sub-headers above their levels --------------------
     for yy, domain, signal in subgroup_headers:
-        ax.text(-0.01, yy, SIGNAL_LABELS.get(signal, signal), transform=label_transform,
+        name = SIGNAL_LABELS.get(signal, signal)
+        ax.text(-0.01, yy, f"{SIGNAL_IDS[signal]}: {name}" if signal_ids else name,
+                transform=label_transform,
                 color=group_colors[domain], fontsize=fontsize(), fontweight="bold",
                 ha="right", va="center", clip_on=False)
 
@@ -106,7 +112,4 @@ def plot_ame_forest(df, figsize=(FIG_WIDTH["full"], 5.25), xlim=(-0.32, 0.32), s
     # without the left group column the labels need less room
     fig.subplots_adjust(left=0.34 if group_legend else 0.52, right=0.98, bottom=0.08,
                         top=0.94 if group_legend else 0.98)
-
-    if save_path:
-        fig.savefig(save_path, dpi=300, bbox_inches="tight")
     return fig, ax

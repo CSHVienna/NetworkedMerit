@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 from libs.effects.contrasts import line_id
-from libs.effects.loaders import PANEL_LABELS
+from libs.utils.constants import ALPHA, PANEL_LABELS
 from libs.utils.stats import benjamini_hochberg, p_from_z
 
 STATUSES = ("significant", "lost after BH", "not significant")
@@ -18,7 +18,7 @@ OUTPUT_COLUMNS = ["dimension", "line", "Predictor", "Contrast", "Estimate", "Rob
                   "z", "p", "p_bh", "status"]
 
 
-def bh_table(pvalues_file: str | Path, alpha: float = 0.05) -> pd.DataFrame:
+def bh_table(pvalues_file: str | Path, alpha: float = ALPHA) -> pd.DataFrame:
     """Uncorrected and BH-adjusted p-value of every Figure 3 line.
 
     The file's ``p`` is rounded (e.g. "< .001"), so it is recomputed exactly

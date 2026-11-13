@@ -215,14 +215,11 @@ def parse_readme(readme_path: Path | None = None) -> dict[str, dict[str, Any]]:
     text = path.read_text(encoding="utf-8")
     sections: dict[str, dict[str, Any]] = {}
     current_section: str | None = None
-    in_table = False
-    table_key: str | None = None
 
     for line in text.splitlines():
         stripped = line.strip()
         # New ## section
         if stripped.startswith("## ") and not stripped.startswith("###"):
-            in_table = False
             current_section = stripped[3:].strip()  # drop "## "
             sections[current_section] = {
                 "author": "",
@@ -247,9 +244,6 @@ def parse_readme(readme_path: Path | None = None) -> dict[str, dict[str, Any]]:
                     sections[current_section]["period"] = value
                 elif key == "download date":
                     sections[current_section]["download_date"] = value
-        # End of section (horizontal rule)
-        if stripped == "---":
-            in_table = False
     return sections
 
 

@@ -5,7 +5,8 @@ A *contrast* is one level of a signal compared with its reference level, e.g.
 signals get ``+`` / ``-``; four-level ones ``++ / + / - / --``.
 """
 
-from libs.utils.constants import CONTRAST_ORDER, PREDICTOR_SIGNALS, SIGNAL_CONTRASTS, SIGNAL_IDS
+from libs.utils.constants import (CONTRAST_ORDER, PREDICTOR_SIGNALS, SIGNAL_CONTRASTS, SIGNAL_GROUPS,
+                                  SIGNAL_IDS)
 
 # Substrings that mark a "positive" contrast (the signal is present / stronger).
 POSITIVE_KEYWORDS = ("much more", "worked with", "same gender",
@@ -44,9 +45,28 @@ def line_id(signal: str, contrast: str) -> str:
     return SIGNAL_IDS[signal] + contrast_suffix(contrast)
 
 
+def signal_of(contrast: str) -> str:
+    """Signal (data key) a contrast belongs to, e.g. "More citations" -> "Cumulative advantage"."""
+    for signal, contrasts in SIGNAL_CONTRASTS.items():
+        if contrast in contrasts:
+            return signal
+    raise KeyError(f"contrast not in SIGNAL_CONTRASTS: {contrast!r}")
+
+
 def line_order() -> list[str]:
     """Line IDs in Figure 3 legend order (R1+, R1-, ..., A3--)."""
-    return [line_id(signal, c) for signal in SIGNAL_IDS for c in SIGNAL_CONTRASTS[signal]]
+    return list(line_contrasts())
+
+
+def line_contrasts() -> dict[str, str]:
+    """``{line ID: contrast}`` in Figure 3 legend order (R1+: "Referred by someone trusted", ...)."""
+    return {line_id(signal, c): c for signal in SIGNAL_IDS for c in SIGNAL_CONTRASTS[signal]}
+
+
+def line_tree() -> dict[str, dict[str, dict[str, str]]]:
+    """``{group: {signal: {line ID: contrast}}}`` in Figure 3 legend order."""
+    return {group: {s: {line_id(s, c): c for c in SIGNAL_CONTRASTS[s]} for s in signals}
+            for group, signals in SIGNAL_GROUPS.items()}
 
 
 def sort_contrasts(table, column: str = "contrast"):

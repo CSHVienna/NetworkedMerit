@@ -59,7 +59,7 @@ FIG2_VERSION=5 FIG3_VERSION=23 bash code/scripts/run_all.sh            # → plo
 FIG2_VERSION=5 FIG3_VERSION=23 bash code/scripts/run_all.sh tmp/rerun  # → tmp/rerun/ instead
 ```
 `FIG2_VERSION` / `FIG3_VERSION` (required) only name the files of Fig. 2 and Fig. 3
-(`ame_plot_overall_v<N>.pdf`, `pred_supergroups_RQ2-5_v<N>[_sd<style>].pdf`); pass a new
+(`ame_plot_overall_v<N>[_ids].pdf`, `pred_supergroups_RQ2-5_v<N>[_sd<style>].pdf`); pass a new
 one to keep the previous figure. It reads `data/`, `results/pre/`, `results/_provisional/`
 and writes only `plots/` and `results/post/`. Run step 3.1 once before. Each step and
 its parameters: [code/scripts/README.md](code/scripts/README.md).

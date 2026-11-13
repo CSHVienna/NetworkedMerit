@@ -1,8 +1,5 @@
 """Generic matrix visualizations: symmetric heatmaps (e.g. similarity, correlation)."""
 
-from pathlib import Path
-from typing import Optional
-
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -14,14 +11,11 @@ def plot_symmetric_heatmap(
     *,
     title: str = "",
     cbar_label: str = "",
-    save_path: Optional[Path | str] = None,
-    show: bool = True,
     figsize: tuple[float, float] = (12, 12),
     cmap: str = "BrBG",
     center: float = 0,
     vmin: float = -0.2,
     vmax: float = 1,
-    dpi: int = 150,
 ) -> plt.Figure:
     """
     Plot a symmetric matrix as a heatmap with upper triangle masked.
@@ -46,9 +40,4 @@ def plot_symmetric_heatmap(
         ax.set_title(title)
     ax.tick_params(axis="x", rotation=90)
     plt.tight_layout()
-    if save_path is not None:
-        fig.savefig(save_path, dpi=dpi, bbox_inches="tight")
-    if show:
-        plt.show()
-    plt.close(fig)
     return fig

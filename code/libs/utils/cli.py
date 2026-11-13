@@ -7,6 +7,8 @@ from `libs.utils.paths` and follow the data/ results/ plots/ layout.
 import argparse
 from pathlib import Path
 
+from libs.utils.constants import ALPHA
+
 
 def make_parser(doc: str | None) -> argparse.ArgumentParser:
     """Argument parser showing the script docstring (examples included) in --help."""
@@ -24,6 +26,12 @@ def add_figure_args(parser: argparse.ArgumentParser, out_dir: Path, *,
     if version:
         parser.add_argument("--version", default=None,
                             help="version tag added to the file name as _v<VERSION>")
+
+
+def add_alpha_arg(parser: argparse.ArgumentParser) -> None:
+    """Add --alpha, the significance threshold of the interaction tests."""
+    parser.add_argument("--alpha", type=float, default=ALPHA,
+                        help="significance threshold (default: %(default)s)")
 
 
 def check_dirs(parser: argparse.ArgumentParser, args: argparse.Namespace, *names: str) -> None:

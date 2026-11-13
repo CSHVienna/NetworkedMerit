@@ -46,3 +46,13 @@ def style_axis(ax, grid: str | None = None, hide=("top", "right")) -> None:
 def percent_formatter(decimals: int = 0):
     """Tick formatter for shares in [0, 1] shown as percentages."""
     return plt.FuncFormatter(lambda v, _: f"{v:.{decimals}%}")
+
+
+# The ASCII hyphen reads as a speck next to "+": text shows the typographic minus.
+MINUS = "−"
+
+
+def minus(text: str) -> str:
+    """``text`` with every ASCII hyphen-minus replaced by the typographic minus
+    (line IDs "R1-" -> "R1−", signed numbers "-3.4" -> "−3.4")."""
+    return str(text).replace("-", MINUS)

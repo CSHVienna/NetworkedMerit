@@ -148,3 +148,56 @@ def tvd_table(confusion: dict, samples: list[str]) -> pd.DataFrame:
     return pd.DataFrame([{"question": q, "attribute": QUESTIONS[q], "sample": s,
                           "TVD": total_variation(confusion[(q, s)])}
                          for q in QUESTIONS for s in samples])
+
+
+# ---------------------------------------------------------------------------
+# Text for the paper
+# ---------------------------------------------------------------------------
+def _agreement_text(summary: pd.DataFrame, question: str, sample: str) -> str:
+    """"93.1% (95% CI ...; κ = 0.86; n = 1,234)" of one question."""
+    r = summary.set_index(["question", "sample"]).loc[(question, sample)]
+    return (f"{r['accuracy']:.1%} (95% CI {r['CI low']:.1%}–{r['CI high']:.1%}; "
+            f"κ = {r['kappa']:.2f}; n = {int(r['n']):,})")
+
+
+def _share_gap_text(share_tables: dict, question: str, category: str) -> str:
+    """"12.3% reported vs 10.1% inferred" of one category."""
+    r = share_tables[question].loc[category]
+    return f"{100 * r['reported']:.1f}% reported vs {100 * r['inferred']:.1f}% inferred"
+
+
+def paper_paragraph(verification: pd.DataFrame, summary: pd.DataFrame, tvds: pd.DataFrame,
+                    metrics: dict, share_tables: dict, sample: str = MAIN_SAMPLE) -> str:
+    """The validation paragraph of the paper, filled in from `verification_table`,
+    `agreement_table`, `tvd_table`, the comparison metrics and the `share_table`s."""
+    a = verification.set_index("candidate emails").loc["any"]
+    tvd = tvds.set_index(["question", "sample"])["TVD"]
+    recall7 = metrics[("SD7", sample)]["recall"]
+    acc = lambda q: _agreement_text(summary, q, sample)              # noqa: E731
+    gap = lambda q, cat: _share_gap_text(share_tables, q, cat)       # noqa: E731
+    return f'''
+To validate the demographics inferred for the targeted authors, we linked respondents
+to their record in the invitation list by the full name they gave in the survey
+(exact match after normalization) and compared the inferred attributes with their
+self-reports. A random sample of {int(a["checked"])} links checked by hand contained
+{int(a["correct"])} correct, {int(a["incorrect"])} incorrect and {int(a["unsure"])}
+undecidable links (share correct {a["share correct"]:.1%}, 95% CI
+{a["CI low"]:.1%}–{a["CI high"]:.1%}). We report results for respondents whose name
+matched a single invited author.
+
+Inferred gender agreed with self-reported gender for {acc("SD1")}, and the country of
+affiliation with the self-reported country of residence for {acc("SD4")}. Inferred
+race agreed with self-reported ethnicity for {acc("SD7")}: recall was high for
+White/Caucasian respondents ({recall7["White/Caucasian"]:.0%}) and lower for
+Hispanic/Latino ({recall7["Hispanic/Latino"]:.0%}), Asian ({recall7["Asian"]:.0%}) and
+Black respondents ({recall7["Black"]:.0%}).
+
+At the aggregate level, on which the comparison between respondents and targeted
+authors relies, the inferred distributions were close to the self-reported ones for
+gender (total variation distance {tvd.loc[("SD1", sample)]:.3f}; women:
+{gap("SD1", "Female")}) and country (TVD {tvd.loc[("SD4", sample)]:.3f}). For
+ethnicity (TVD {tvd.loc[("SD7", sample)]:.3f}) the inference under-counted Asian
+({gap("SD7", "Asian")}) and Black ({gap("SD7", "Black")}) respondents and over-counted
+Hispanic/Latino ones ({gap("SD7", "Hispanic/Latino")}); comparisons by ethnicity
+between respondents and targeted authors should be read with this in mind.
+'''

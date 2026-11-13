@@ -1,18 +1,18 @@
 """Figure 3: predicted probability of selection across cultural dimensions.
 
-`plot_ame` is the generic plot: one subplot per `subplot_col` value (e.g. each
-cultural dimension) and one line per (group, contrast). The group sets the
-color (shared within a *supergroup*), the contrast the line style; a CI band
-is shaded around each line and non-significant lines are faded. Short IDs
-(R1+, G2-, A1++, ...) label the lines and the legend.
+One panel per cultural dimension and one line per signal level (contrast): the
+signal group sets the color (`GROUP_COLORS`), the position of the signal in
+its group the opacity, the sign of the contrast the line style (solid when the
+signal is present, dashed when absent / weaker); a CI band is shaded around
+each line and non-significant lines are faded. Line IDs (R1+, G2-, A1++, ...,
+`libs.effects.contrasts`) label the lines and the legend. Optionally: a
+culture-colored strip under each x-axis and the respondent mean -/+ 1 SD in
+one of `X_REFERENCE_STYLES`.
 
-`plot_figure3` fills in the paper's choices (signal groups, colors, titles,
-axis labels) and returns the figure; `code/scripts/plot_AME_culture.py` saves it.
+`plot_figure3` returns the figure; `code/scripts/plot_AME_culture.py` saves it.
 """
 
 from __future__ import annotations
-
-import itertools
 
 import matplotlib.patheffects as patheffects
 import matplotlib.pyplot as plt
@@ -26,37 +26,28 @@ from matplotlib.path import Path as MPath
 from matplotlib.ticker import MultipleLocator
 
 from libs.effects.contrasts import contrast_suffix, is_positive_contrast
-from libs.utils.constants import (CATEGORICAL_PALETTE, CONTRAST_DISPLAY_LABELS,
-                                  CULTURAL_DIMENSIONS, CULTURE_PALETTE,
-                                  GROUP_COLORS, GROUP_ID_PREFIX, SIGNAL_GROUPS,
+from libs.utils.constants import (CONTRAST_DISPLAY_LABELS, CULTURAL_DIMENSIONS, CULTURE_PALETTE,
+                                  GROUP_COLORS, GROUP_ID_PREFIX, SIGNAL_GROUPS, SIGNAL_IDS,
                                   SIGNAL_LABELS, SIGNAL_LABELS_WITH_LEVEL)
-from libs.visuals.style import FIG_WIDTH, fontsize
+from libs.visuals.style import FIG_WIDTH, fontsize, minus
 
 TITLE = "Predicted probability of selection across cultural dimensions"
 
-# Line style per contrast sign (linestyle_by="contrast"): solid when the signal
-# is present, dashed when it is absent / weaker.
+# Line style per contrast sign: solid when the signal is present, dashed when
+# it is absent / weaker.
 SUFFIX_LINESTYLES = {"+": "-", "++": "-", "-": "--", "--": "--"}
-# Line styles cycled to tell apart groups inside one supergroup (linestyle_by="group").
-GROUP_LINESTYLES = ["-", "--", ":", "-."]
-
-# Ways to mark the respondent mean +- 1 SD on each x-axis (see `plot_ame`).
+# Ways to mark the respondent mean +- 1 SD on each x-axis.
 X_REFERENCE_STYLES = ("shade", "brackets", "strip", "box")
-
-# Figure 3 axis labels: both poles of each dimension (--bipolar) or, when the
-# data has no axis labels, a fixed name.
-AXIS_POLES = {
-    "Universalism": ("particularistic", "universalistic"),
-    "Collectivism": ("individualistic", "collectivistic"),
-    "Power distance": ("low", "high power distance"),
-    "Traditionalism": ("secular", "traditional"),
-}
-FALLBACK_XLABELS = {
-    "Universalism": "Universalism index",
-    "Collectivism": "Hofstede collectivism",
-    "Power distance": "Hofstede power-distance",
-    "Traditionalism": "Traditionalism index",
-}
+VALUES_TO_SHOW = ("all", "positive", "negative")
+# Opacity of the last signal of a group (the first is opaque), and of the CI bands.
+GROUP_ALPHA_MIN, CI_ALPHA = 0.4, 0.3
+LINEWIDTH = 0.75
+FIGSIZE = (FIG_WIDTH["full"], 2.7)   # inches, as printed, before the legend band
+Y_LABEL = "Predicted probability"
+RANDOM_COLOR = "0.35"                # dashed random-choice line at 0.5
+# Columns of `libs.effects.load_fig3`.
+PANEL, X, Y, CI_LOW, CI_HIGH = "index_name", "cultural_index", "estimate", "conf_low", "conf_high"
+SIGNAL, CONTRAST = "facet_label", "contrast_label"
 
 
 def _resolve(mapping, key):
@@ -235,9 +226,12 @@ def _draw_x_reference_strip(ax, ref, height_pts=2.2, gap_pts=0.55,
 
 
 def _draw_x_reference_box(ax, ref, height_pts=2.2, gap_pts=0.55,
-                          color="0.1", linewidth=0.8, pad_pts=0.22, halo_pts=0.36):
+                          color="0.1", linewidth=0.8, pad_pts=0.22, halo_pts=0.36,
+                          notch_pts=4.4):
     """On the culture strip only: a rectangle outlining the strip from low to
-    high and a notch (downward triangle) at the mean. An end outside the
+    high and a notch (downward triangle, `notch_pts` wide and tall) at the
+    mean, centred on the top side so its tip reaches `notch_pts` / 2 into the
+    box. An end outside the
     x-limits leaves the box open with an outward arrowhead. A white border
     (`halo_pts` on each side of the line; 0 for none) sets the box off from
     the dark ends of the strip. Call after `_draw_culture_strip` with the
@@ -274,7 +268,7 @@ def _draw_x_reference_box(ax, ref, height_pts=2.2, gap_pts=0.55,
     if x0 <= m <= x1:           # mean notch, on top with a thin white outline
         notch_halo = ([patheffects.Stroke(linewidth=2 * halo_pts, foreground="white"),
                        patheffects.Normal()] if halo_pts else [])
-        ax.plot([m], [0], marker="v", transform=top, zorder=6, markersize=1.6 + linewidth,
+        ax.plot([m], [0], marker="v", transform=top, zorder=6, markersize=notch_pts,
                 color=color, clip_on=False, markeredgewidth=0, path_effects=notch_halo)
     _pad_tick_labels(ax, height_pts, gap_pts, 2 * pad_pts + linewidth + halo_pts)
     ax.set_xlim(x0, x1)
@@ -319,346 +313,6 @@ def _draw_x_reference_key(fig, left_text, bottom_text, colors, style, height_pts
     return ax
 
 
-# ---------------------------------------------------------------------------
-# Main plot
-# ---------------------------------------------------------------------------
-def plot_ame(
-    data,
-    *,
-    subplot_col="index_name",
-    x_col="cultural_index",
-    y_col="estimate",
-    conf_low_col="conf_low",
-    conf_high_col="conf_high",
-    group_col="facet_label",
-    intensity_col="contrast_label",
-    # which lines to draw
-    values_to_show="all",       # "all" | "positive" | "negative"
-    positive_labels=None,       # intensity values counted as "positive"; None:
-                                # `is_positive_contrast`
-    significance_col=None,      # optional bool column: False rows are faded
-                                # (line, band and ID label)
-    # styling
-    palette=None,               # {group: color} or a list of colors
-    supergroups=None,           # {supergroup: [group, ...]}: groups share the
-                                # supergroup's color
-    supergroup_colors=None,     # {supergroup: color} (auto if None)
-    linestyles=None,            # {group: linestyle}; auto-cycled within each
-                                # supergroup when None
-    linestyle_by="group",       # "group": one style per group. "contrast": the
-                                # style says the sign of the contrast (solid
-                                # +/++, dashed -/--), shared by every group
-    contrast_linestyles=None,   # {sign: linestyle} overriding SUFFIX_LINESTYLES
-    # short IDs (e.g. R1, G2, A3) in the legend and on the lines
-    group_ids=None,             # {group: id}; auto-built from supergroups
-    supergroup_id_prefix=None,  # {supergroup: letter} for auto IDs
-    line_ids=False,             # write each line's ID next to it
-    line_id_pos="end",          # "end" | "start"
-    id_fontsize=None,           # line-ID size in points; None: 0.9 x legend
-    positive_alpha=1.0,
-    negative_alpha=0.8,
-    alpha_by="group",           # "contrast": opacity says positive/negative.
-                                # "group": opacity says which group inside a
-                                # supergroup (1st opaque, later ones fainter)
-    group_alpha_step=None,      # fixed opacity drop per group (alpha_by="group");
-                                # None spreads 1.0 -> group_alpha_min
-    group_alpha_min=0.4,        # opacity of the last group of a supergroup
-    group_alphas=None,          # {group: alpha} overriding the ramp
-    nonsignificant_alpha=0.2,   # opacity of a non-significant line, band and ID
-                                # (absolute with alpha_by="group"); 0 hides them
-    linewidth=0.75,
-    show_ci=True,
-    ci_alpha=0.3,
-    zero_line=True,             # horizontal reference line at y=0
-    random_line=None,           # y of a dashed "random" reference line (e.g. 0.5)
-    culture_colors=None,        # colors of a gradient strip under each x-axis
-                                # (low pole -> high pole, neutral at x=0)
-    culture_strip_height=2.2,   # strip height, in points
-    x_reference=None,           # {subplot: {"low", "mean", "high"}}: marks the
-                                # respondent mean +- 1 SD on the x-axis
-    x_reference_style="shade",  # one of X_REFERENCE_STYLES: "shade" (band and
-                                # vertical lines), "brackets" (top and bottom
-                                # brackets), "strip" ("[ ]" on the culture
-                                # strip), "box" (rectangle on the strip);
-                                # strip / box need culture_colors
-    figsize=(5.8, 2.5),         # inches, as printed
-    ncols=None,
-    sort_x=True,
-    x_tick_step=None,           # spacing of the x ticks; None: matplotlib's choice
-    sharey=True,
-    font_scale=1.0,             # multiplies every font size of the style
-    # rename mappings (all optional dicts)
-    subplot_titles=None,        # {subplot: title}
-    group_labels=None,          # {group: legend name}
-    intensity_labels=None,      # {intensity: legend entry}
-    x_label=None,               # str, or {subplot: xlabel}
-    y_label="AME",
-    # ordering
-    subplot_order=None,
-    group_order=None,
-    legend_title=None,
-    legend_loc="right",         # "right": vertical legend beside the figure;
-                                # "top": one column per supergroup above it
-):
-    """Plot conditional AME / predicted-probability lines, one subplot per
-    ``subplot_col`` value.
-
-    Returns ``(fig, axes_by_subplot)`` where ``axes_by_subplot`` maps each
-    subplot value to its Axes.
-    """
-    df = data.copy()
-    _check_options(values_to_show, linestyle_by, alpha_by, legend_loc,
-                   x_reference, x_reference_style, culture_colors)
-
-    # --- font sizes: the style's (`paper.mplstyle`), scaled by one knob ------
-    title_fs = fontsize("axes.titlesize", font_scale)
-    xlabel_fs = fontsize("axes.labelsize", font_scale)
-    ylabel_fs = fontsize("axes.labelsize", font_scale)
-    tick_fs = fontsize("xtick.labelsize", font_scale)
-    legend_fs = fontsize("legend.fontsize", font_scale)
-    id_fs = (id_fontsize or 0.9 * fontsize("legend.fontsize")) * font_scale
-
-    # --- positive contrasts and significance --------------------------------
-    if positive_labels is not None:
-        df["_is_positive"] = df[intensity_col].isin(set(positive_labels))
-    else:
-        df["_is_positive"] = df[intensity_col].map(is_positive_contrast)
-    # significance only fades lines; it never filters them
-    df["_sig"] = df[significance_col].astype(bool) if significance_col is not None else True
-
-    if values_to_show == "positive":
-        df = df[df["_is_positive"]]
-    elif values_to_show == "negative":
-        df = df[~df["_is_positive"]]
-    if df.empty:
-        raise ValueError("No rows to plot after applying `values_to_show` filter.")
-
-    # --- ordering of subplots and groups ------------------------------------
-    if subplot_order is None:
-        subplot_order = list(dict.fromkeys(df[subplot_col]))
-    if group_order is None:
-        group_order = list(dict.fromkeys(df[group_col]))
-
-    # --- color and line style per group (supergroups take precedence) -------
-    if supergroups is not None:
-        color_of, linestyle_of, group_order = _derive_supergroup_styles(
-            supergroups, supergroup_colors, linestyles, group_order)
-    else:
-        if palette is None:
-            cycle = itertools.cycle(CATEGORICAL_PALETTE)
-            color_of = {g: next(cycle) for g in group_order}
-        elif isinstance(palette, dict):
-            color_of = palette
-        else:
-            color_of = {g: c for g, c in zip(group_order, palette)}
-        linestyle_of = dict(linestyles or {})
-
-    # line style and opacity resolvers, shared by the lines and the legend
-    suffix_styles = {**SUFFIX_LINESTYLES, **(contrast_linestyles or {})}
-    if linestyle_by == "contrast":
-        def linestyle_for(grp, contrast):
-            return suffix_styles.get(contrast_suffix(contrast), "-")
-    else:
-        def linestyle_for(grp, contrast):
-            return linestyle_of.get(grp, "-")
-
-    if alpha_by == "group":
-        alpha_of = _derive_group_alphas(supergroups, group_order,
-                                        group_alpha_step, group_alpha_min)
-        alpha_of.update(group_alphas or {})
-
-        def alpha_for(grp, is_positive):
-            return alpha_of.get(grp, 1.0)
-    else:
-        def alpha_for(grp, is_positive):
-            return positive_alpha if is_positive else negative_alpha
-
-    # --- one ID per drawn line ----------------------------------------------
-    # A group drawn as a single line keeps its bare ID (R1); a group drawn as
-    # several lines gets signed IDs (R1+/R1-, A1++/A1+/A1-/A1--).
-    id_of = _build_group_ids(group_ids, supergroups, supergroup_id_prefix)
-    contrasts_of, positive_of = {}, {}
-    for (grp, contrast), g in df.groupby([group_col, intensity_col], sort=False):
-        contrasts_of.setdefault(grp, []).append(contrast)
-        positive_of[(grp, contrast)] = bool(g["_is_positive"].iloc[0])
-    line_id_of = {}
-    for grp, contrasts in contrasts_of.items():
-        base = id_of.get(grp)
-        if base:
-            for contrast in contrasts:
-                line_id_of[(grp, contrast)] = (
-                    base + _sign_glyph(contrast_suffix(contrast)) if len(contrasts) > 1 else base)
-
-    # --- figure / axes grid -------------------------------------------------
-    n = len(subplot_order)
-    ncols = ncols or n
-    nrows = int(np.ceil(n / ncols))
-    fig, axarr = plt.subplots(nrows, ncols, figsize=figsize, sharey=sharey, squeeze=False)
-    flat_axes = axarr.ravel()
-    axes_by_subplot = {}
-
-    for i, sp in enumerate(subplot_order):
-        ax = flat_axes[i]
-        axes_by_subplot[sp] = ax
-        sub = df[df[subplot_col] == sp]
-        anchors = {}  # line ID -> (x, y, color, is_sig, rank) of its label
-
-        # lines and CI bands, one per (group, contrast)
-        for (grp, intensity), g in sub.groupby([group_col, intensity_col], sort=False):
-            if sort_x:
-                g = g.sort_values(x_col)
-            is_positive = bool(g["_is_positive"].iloc[0])
-            is_sig = bool(g["_sig"].iloc[0])
-            color = color_of.get(grp, "0.5")
-            alpha = alpha_for(grp, is_positive)
-            if not is_sig:   # absolute fade with alpha_by="group", relative otherwise
-                alpha = nonsignificant_alpha if alpha_by == "group" else alpha * nonsignificant_alpha
-
-            # label anchor: a shared ID prefers a significant, then positive,
-            # then the most extreme line
-            lid = line_id_of.get((grp, intensity))
-            if line_ids and lid:
-                row = g.iloc[-1] if line_id_pos == "end" else g.iloc[0]
-                rank = (is_sig, is_positive, abs(row[y_col]))
-                prev = anchors.get(lid)
-                if prev is None or rank > prev[4]:
-                    anchors[lid] = (row[x_col], row[y_col], color, is_sig, rank)
-
-            ax.plot(g[x_col], g[y_col], color=color, alpha=alpha, linewidth=linewidth,
-                    linestyle=linestyle_for(grp, intensity),
-                    zorder=(3 if is_positive else 2) - (0 if is_sig else 1.5))
-            if show_ci and conf_low_col in g and conf_high_col in g:
-                ax.fill_between(g[x_col], g[conf_low_col], g[conf_high_col],
-                                color=color, alpha=ci_alpha * alpha,   # tracks its line
-                                linewidth=0, zorder=1)
-
-        # reference lines and the respondent range inside the plot
-        if zero_line:
-            ax.axhline(0, color="0.55", linewidth=0.35, zorder=0)
-        if random_line is not None:
-            ax.axhline(random_line, color="0.35", linewidth=0.4,
-                       linestyle=(0, (5, 3)), zorder=0)
-        ref = (x_reference or {}).get(sp)
-        if ref is not None and x_reference_style == "brackets":
-            _draw_x_reference_brackets(ax, ref, 0.85 * tick_fs)
-        elif ref is not None and x_reference_style == "shade":
-            _draw_x_reference_shade(ax, ref, 0.85 * tick_fs)
-
-        # titles, labels, spines
-        ax.set_title(_resolve(subplot_titles, sp), fontsize=title_fs, fontweight="bold", pad=3.6)
-        if isinstance(x_label, dict):
-            ax.set_xlabel(x_label.get(sp, ""), fontsize=xlabel_fs)
-        else:
-            ax.set_xlabel(x_label if x_label is not None else _resolve(subplot_titles, sp),
-                          fontsize=xlabel_fs)
-        ax.tick_params(labelsize=tick_fs)
-        if x_tick_step:
-            ax.xaxis.set_major_locator(MultipleLocator(x_tick_step))
-        ax.spines["top"].set_visible(False)
-        ax.spines["right"].set_visible(False)
-
-        # culture strip and the respondent range on it
-        if culture_colors:
-            _draw_culture_strip(ax, culture_colors, culture_strip_height,
-                                vmin=sub[x_col].min(), vmax=sub[x_col].max())
-        if ref is not None and x_reference_style == "strip":
-            _draw_x_reference_strip(ax, ref, culture_strip_height)
-        elif ref is not None and x_reference_style == "box":
-            _draw_x_reference_box(ax, ref, culture_strip_height)
-
-        if line_ids and anchors:
-            _annotate_line_ids(ax, anchors, line_id_pos, id_fs, nonsignificant_alpha)
-
-    # y label on the first column only; hide unused axes
-    for r in range(nrows):
-        axarr[r, 0].set_ylabel(y_label, fontsize=ylabel_fs)
-    for j in range(n, len(flat_axes)):
-        flat_axes[j].set_visible(False)
-
-    # --- legend -------------------------------------------------------------
-    horizontal = legend_loc == "top"
-    line_legend = dict(contrasts_of=contrasts_of, line_id_of=line_id_of,
-                       positive_of=positive_of, intensity_labels=intensity_labels,
-                       alpha_for=alpha_for)
-    metrics = _LegendMetrics(fig, legend_fs)   # text widths, for exact padding
-    legend_ncol, legend_colors = 1, None
-    if supergroups is not None:
-        prefixes = _supergroup_prefixes(supergroups, id_of, supergroup_id_prefix)
-        columns = _supergroup_legend_columns(
-            supergroups, color_of, linestyle_for, group_labels, id_of, line_legend,
-            prefixes, metrics, indent="" if horizontal else "   ")
-        legend_handles, legend_texts, legend_colors = (
-            _stack_columns(columns) if horizontal else _chain_columns(columns))
-        legend_ncol = len(columns) if horizontal else 1
-    else:
-        legend_handles, legend_texts = _build_grouped_legend(
-            df, group_order, group_col, intensity_col, color_of,
-            positive_alpha, negative_alpha, group_labels, intensity_labels, values_to_show)
-
-    common = dict(frameon=False, handlelength=_LEGEND_HANDLELENGTH,
-                  handletextpad=_LEGEND_HANDLETEXTPAD, fontsize=legend_fs, title=legend_title)
-    if horizontal:
-        leg = fig.legend(legend_handles, legend_texts, loc="upper center",
-                         bbox_to_anchor=(0.5, 1.0), ncol=legend_ncol, columnspacing=2.5,
-                         labelspacing=0.5, **common)
-    else:
-        leg = fig.legend(legend_handles, legend_texts, loc="center left",
-                         bbox_to_anchor=(0.84, 0.5), labelspacing=0.85, **common)
-    _color_legend_texts(leg, legend_colors)
-    _resize_legend_lines(leg, legend_fs)
-
-    # make room for the legend, measured once rendered: a band above the
-    # subplots (top), or a taller figure when it does not fit beside them
-    needed = _rendered_height_inches(fig, leg) + 0.09
-    if horizontal:
-        fig.set_figheight(figsize[1] + needed)
-        fig.tight_layout(rect=(0, 0, 1, 1 - needed / (figsize[1] + needed)))
-    else:
-        if needed > figsize[1]:
-            fig.set_figheight(needed)
-        fig.tight_layout(rect=(0, 0, 0.83, 1))
-
-    # key to the respondent range on the culture strip: in the first legend
-    # column, its bottom level with the legend's last row
-    if x_reference is not None and x_reference_style in ("strip", "box") and horizontal:
-        texts = leg.get_texts()
-        first_row = next(t for t in texts[:len(texts) // legend_ncol] if t.get_text().strip())
-        last_row = [t for t in texts if t.get_text().strip()][-1]
-        _draw_x_reference_key(fig, first_row, last_row, culture_colors, x_reference_style,
-                              culture_strip_height, legend_fs)
-    return fig, axes_by_subplot
-
-
-def _check_options(values_to_show, linestyle_by, alpha_by, legend_loc,
-                   x_reference, x_reference_style, culture_colors):
-    """Fail early on an unknown option value."""
-    choices = {"values_to_show": (values_to_show, ("all", "positive", "negative")),
-               "linestyle_by": (linestyle_by, ("group", "contrast")),
-               "alpha_by": (alpha_by, ("group", "contrast")),
-               "legend_loc": (legend_loc, ("right", "top")),
-               "x_reference_style": (x_reference_style, X_REFERENCE_STYLES)}
-    for name, (value, allowed) in choices.items():
-        if value not in allowed:
-            raise ValueError(f"{name} must be one of {allowed}, got {value!r}")
-    if x_reference and x_reference_style in ("strip", "box") and not culture_colors:
-        raise ValueError(f"x_reference_style={x_reference_style!r} draws on the culture "
-                         "strip: pass culture_colors (--show-culture-colors)")
-
-
-def _build_group_ids(group_ids, supergroups, supergroup_id_prefix):
-    """{group: short id}. Explicit `group_ids` win; otherwise <prefix><n> within
-    each supergroup (R1, R2, G1, ...)."""
-    if group_ids:
-        return dict(group_ids)
-    id_of = {}
-    for sg, groups in (supergroups or {}).items():
-        prefix = (supergroup_id_prefix or {}).get(sg) or next(
-            (c for c in str(sg) if c.isalnum()), "X").upper()
-        for n, grp in enumerate(groups, start=1):
-            id_of[grp] = f"{prefix}{n}"
-    return id_of
-
-
 def _annotate_line_ids(ax, anchors, pos, fontsize, faded_alpha=0.4):
     """Write each line's ID at its start/end, spread vertically so labels do
     not overlap, with a thin connector. Non-significant labels are dimmed."""
@@ -691,48 +345,6 @@ def _annotate_line_ids(ax, anchors, pos, fontsize, faded_alpha=0.4):
                                     shrinkA=0, shrinkB=0.7))
 
 
-def _derive_supergroup_styles(supergroups, supergroup_colors, linestyles, group_order):
-    """Per-group color (the supergroup's) and line style (cycled within the
-    supergroup unless given). Groups outside any supergroup are grey.
-    Returns (color_of, linestyle_of, ordered groups)."""
-    color_cycle = itertools.cycle(CATEGORICAL_PALETTE)
-    color_of, linestyle_of, ordered = {}, dict(linestyles or {}), []
-    for sg, groups in supergroups.items():
-        if supergroup_colors and sg in supergroup_colors:
-            sg_color = supergroup_colors[sg]
-        else:
-            sg_color = next(color_cycle)
-        ls_cycle = itertools.cycle(GROUP_LINESTYLES)
-        for grp in groups:
-            color_of[grp] = sg_color
-            linestyle_of.setdefault(grp, next(ls_cycle))
-            ordered.append(grp)
-    for grp in group_order:
-        if grp not in color_of:
-            color_of[grp] = "0.5"
-            ordered.append(grp)
-    return color_of, linestyle_of, ordered
-
-
-def _derive_group_alphas(supergroups, group_order, step, min_alpha):
-    """{group: alpha} ramping down with its position in its supergroup.
-
-    The first group is opaque and the last sits at `min_alpha` (three groups:
-    1.0 / 0.7 / 0.4; two: 1.0 / 0.4), so every supergroup uses the full range.
-    A fixed `step` drops that much per position instead. Groups outside any
-    supergroup stay opaque.
-    """
-    alpha_of = {}
-    for groups in (supergroups or {}).values():
-        n = len(groups)
-        spread = step if step is not None else ((1.0 - min_alpha) / (n - 1) if n > 1 else 0.0)
-        for i, grp in enumerate(groups):
-            alpha_of[grp] = max(1.0 - spread * i, min_alpha)
-    for grp in group_order:
-        alpha_of.setdefault(grp, 1.0)
-    return alpha_of
-
-
 def _rendered_height_inches(fig, artist):
     """Height of a drawn artist (the legend) in inches; 0 if it cannot be measured."""
     try:
@@ -760,8 +372,6 @@ _EM_LINE_GAP = 0.5       # blank kept between a sample line and the text
 # Unicode spaces, widest first: combined greedily they pad a label to a width
 # far more precisely than the plain space alone.
 _PAD_SPACES = (" ", " ", " ", " ", " ", " ", " ")
-# The ASCII hyphen reads as a speck next to "+": use the typographic minus.
-_SIGN_GLYPH = {"-": "−"}
 
 
 class _LegendMetrics:
@@ -801,16 +411,11 @@ class _LegendMetrics:
         return pad
 
 
-def _sign_glyph(sign):
-    """Display form of a contrast sign ("-" -> a full-width minus)."""
-    return "".join(_SIGN_GLYPH.get(ch, ch) for ch in sign)
-
-
 def _aligned_sign(sign, signs, metrics):
     """Right-align a sign against the widest sign of its group (measured), so
     the colons that follow line up."""
-    glyph = _sign_glyph(sign)
-    widest = max(metrics.w(_sign_glyph(s)) for s in signs)
+    glyph = minus(sign)
+    widest = max(metrics.w(minus(s)) for s in signs)
     return metrics.pad(widest - metrics.w(glyph)) + glyph
 
 
@@ -820,18 +425,6 @@ def _line_indent(metrics=None):
     if metrics is None:
         return " " * round(span / _EM_PER_SPACE)
     return metrics.pad(span * metrics.em)
-
-
-def _supergroup_prefixes(supergroups, id_of, supergroup_id_prefix=None):
-    """{supergroup: ID letter}, given or read back off its groups' IDs (R1 -> R)."""
-    prefixes = {}
-    for sg, groups in supergroups.items():
-        if supergroup_id_prefix and sg in supergroup_id_prefix:
-            prefixes[sg] = supergroup_id_prefix[sg]
-            continue
-        gid = next((id_of.get(g) for g in groups if id_of.get(g)), None)
-        prefixes[sg] = "".join(c for c in str(gid) if not c.isdigit()) if gid else None
-    return prefixes
 
 
 def _group_legend_rows(grp, color_of, linestyle_for, group_labels, id_of,
@@ -845,7 +438,7 @@ def _group_legend_rows(grp, color_of, linestyle_for, group_labels, id_of,
           − : Not referred by someone trusted
     """
     blank = Line2D([], [], linestyle="none")
-    color = color_of.get(grp, "0.5")
+    color = color_of[grp]
     gid = id_of.get(grp)
     label = str(_resolve(group_labels, grp))
     named = f"{gid}: {label}" if gid else label
@@ -914,17 +507,6 @@ def _supergroup_legend_columns(supergroups, color_of, linestyle_for, group_label
     return columns
 
 
-def _chain_columns(columns):
-    """Vertical legend: columns one after the other, a blank row in between."""
-    rows = []
-    for i, col in enumerate(columns):
-        if i > 0:
-            rows.append((Line2D([], [], linestyle="none"), "", None))
-        rows.extend(col)
-    handles, texts, colors = zip(*rows)
-    return list(handles), list(texts), list(colors)
-
-
 def _stack_columns(columns):
     """Horizontal legend: matplotlib fills columns first, so pad every column
     to the same height with blanks and concatenate them."""
@@ -933,33 +515,6 @@ def _stack_columns(columns):
     rows = [row for col in columns for row in col + [(blank, "", None)] * (nrows - len(col))]
     handles, texts, colors = zip(*rows)
     return list(handles), list(texts), list(colors)
-
-
-def _build_grouped_legend(df, group_order, group_col, intensity_col, color_of,
-                          positive_alpha, negative_alpha, group_labels,
-                          intensity_labels, values_to_show):
-    """Legend without supergroups: a bold header per group, then its contrasts
-    (positive first)."""
-    handles, texts = [], []
-    blank = Line2D([], [], linestyle="none")
-    for grp in group_order:
-        g = df[df[group_col] == grp]
-        if g.empty:
-            continue
-        handles.append(blank)
-        texts.append(r"$\bf{" + str(_resolve(group_labels, grp)).replace(" ", r"\ ") + "}$")
-        seen = list(dict.fromkeys(zip(g[intensity_col], g["_is_positive"])))
-        seen.sort(key=lambda t: (not t[1]))
-        for intensity, is_positive in seen:
-            if values_to_show == "positive" and not is_positive:
-                continue
-            if values_to_show == "negative" and is_positive:
-                continue
-            handles.append(Line2D([], [], color=color_of.get(grp, "0.5"),
-                                  alpha=positive_alpha if is_positive else negative_alpha,
-                                  linewidth=0.9))
-            texts.append(_line_indent() + str(_resolve(intensity_labels, intensity)))
-    return handles, texts
 
 
 def _color_legend_texts(leg, colors):
@@ -991,66 +546,201 @@ def _resize_legend_lines(leg, fontsize):
 # Figure 3
 # ---------------------------------------------------------------------------
 def figure3_xlabels(df, bipolar: bool) -> dict:
-    """x-axis label per dimension: both poles with an arrow (``bipolar``), else
-    the axis label given in the data (broken before its parenthesis), else a
-    fixed name."""
-    if bipolar:
-        return {name: f"{low} → {high}" for name, (low, high) in AXIS_POLES.items()}
-    if "x_axis" in df:
-        return {name: str(label).replace(" (", "\n(", 1)
-                for name, label in zip(df["index_name"], df["x_axis"])}
-    return dict(FALLBACK_XLABELS)
+    """x-axis label per dimension: both poles with an arrow (``bipolar``,
+    `CulturalDimension.pole_axis`), else the axis label given in the data
+    (broken before its parenthesis), else the dimension name."""
+    if bipolar or "x_axis" not in df:
+        return {d.label: d.pole_axis if bipolar else d.label for d in CULTURAL_DIMENSIONS.values()}
+    return {name: str(label).replace(" (", "\n(", 1)
+            for name, label in zip(df[PANEL], df["x_axis"])}
 
 
-def plot_figure3(df, *, values_to_show="positive", level_labels=False, bipolar=False,
-                 nonsignificant_alpha=0.2, show_random=False, show_culture_colors=False,
-                 x_reference=None, sd_range_style="shade", culture_strip_height=None,
+def _check_options(values_to_show, x_reference, x_reference_style, culture_colors):
+    choices = {"values_to_show": (values_to_show, VALUES_TO_SHOW),
+               "sd_range_style": (x_reference_style, X_REFERENCE_STYLES)}
+    for name, (value, allowed) in choices.items():
+        if value not in allowed:
+            raise ValueError(f"{name} must be one of {allowed}, got {value!r}")
+    if x_reference and x_reference_style in ("strip", "box") and not culture_colors:
+        raise ValueError(f"sd_range_style={x_reference_style!r} draws on the culture "
+                         "strip: pass show_culture_colors=True (--show-culture-colors)")
+
+
+def _group_alphas(signal_order) -> dict:
+    """{signal: opacity} ramping down with its position in its group: the first
+    is opaque and the last at `GROUP_ALPHA_MIN` (three signals: 1.0 / 0.7 / 0.4;
+    two: 1.0 / 0.4), so every group uses the full range."""
+    alpha_of = {}
+    for signals in SIGNAL_GROUPS.values():
+        n = len(signals)
+        spread = (1.0 - GROUP_ALPHA_MIN) / (n - 1) if n > 1 else 0.0
+        for i, signal in enumerate(signals):
+            alpha_of[signal] = max(1.0 - spread * i, GROUP_ALPHA_MIN)
+    for signal in signal_order:
+        alpha_of.setdefault(signal, 1.0)
+    return alpha_of
+
+
+def plot_figure3(df, *, values_to_show="all", level_labels=False, bipolar=True,
+                 nonsignificant_alpha=0.1, show_random=True, show_culture_colors=True,
+                 x_reference=None, sd_range_style="box", culture_strip_height=None,
                  font_scale=1.0):
-    """Figure 3 from `libs.effects.load_fig3` data: one panel per dimension,
-    lines colored by signal group, styled by contrast sign, faded when not
-    significant.
+    """Figure 3 from `libs.effects.load_fig3` data; the defaults draw the paper figure.
 
-    ``level_labels`` names the plotted level in the legend (only with
-    ``values_to_show="positive"``); ``x_reference`` marks the respondent
-    mean +- 1 SD (`libs.effects.respondent_sd_range`) in ``sd_range_style``.
-    Four dimensions get a top legend on a wide figure; fewer, a side legend.
+    ``values_to_show``: "all" contrasts, or only where the signal is present
+    ("positive") or absent ("negative"). ``level_labels`` names the plotted
+    level in the legend (only with "positive"). ``bipolar`` labels each x-axis
+    with both poles. ``nonsignificant_alpha``: opacity of a non-significant
+    line, band and ID (0 hides them). ``show_random``: dashed line at 0.5.
+    ``show_culture_colors``: the culture strip under each x-axis.
+    ``x_reference`` (``{dimension label: {"low", "mean", "high"}}``,
+    `libs.effects.respondent_sd_range`) marks the respondent mean -/+ 1 SD in
+    ``sd_range_style``. ``font_scale`` multiplies every font size of the style.
+    Returns the figure.
     """
-    wide = df["index_name"].nunique() >= 4
-    if culture_strip_height is None or culture_strip_height == 0:   # taller with the range on it
+    culture_colors = CULTURE_PALETTE if show_culture_colors else None
+    _check_options(values_to_show, x_reference, sd_range_style, culture_colors)
+    if not culture_strip_height:   # taller with the range on it
         culture_strip_height = 3.6 if x_reference and sd_range_style in ("strip", "box") else 2.2
     # the legend names every contrast once more than one per signal is drawn
-    labels = (SIGNAL_LABELS_WITH_LEVEL if level_labels and values_to_show == "positive"
-              else SIGNAL_LABELS)
+    group_labels = (SIGNAL_LABELS_WITH_LEVEL if level_labels and values_to_show == "positive"
+                    else SIGNAL_LABELS)
     titles = {d.label: f"{d.panel[0]}) {d.label}" for d in CULTURAL_DIMENSIONS.values()}
+    x_label = figure3_xlabels(df, bipolar)
+    df = df.copy()
 
-    fig, _ = plot_ame(
-        df,
-        values_to_show=values_to_show,
-        significance_col="_significant",
-        subplot_titles=titles,
-        x_label=figure3_xlabels(df, bipolar),
-        supergroups=SIGNAL_GROUPS,
-        supergroup_colors=GROUP_COLORS,
-        supergroup_id_prefix=GROUP_ID_PREFIX,
-        group_labels=labels,
-        intensity_labels=CONTRAST_DISPLAY_LABELS,
-        linestyle_by="contrast",      # style: how much of the signal is present
-        alpha_by="group",             # opacity: which signal within its group
-        group_alpha_min=0.4,
-        nonsignificant_alpha=nonsignificant_alpha,
-        ci_alpha=0.3,
-        line_ids=True,
-        line_id_pos="end",
-        y_label="Predicted probability",
-        zero_line=False,              # probabilities: a y=0 line would squash the axis
-        random_line=0.5 if show_random else None,
-        culture_colors=CULTURE_PALETTE if show_culture_colors else None,
-        x_reference=x_reference,
-        x_reference_style=sd_range_style,
-        culture_strip_height=culture_strip_height,
-        x_tick_step=1,                # a tick per SD
-        figsize=(FIG_WIDTH["full"], 2.7) if wide else (0.8 * FIG_WIDTH["full"], 2.2),
-        legend_loc="top" if wide else "right",
-        font_scale=font_scale,
-    )
+    # --- font sizes: the style's (`paper.mplstyle`), scaled by one knob ------
+    title_fs = fontsize("axes.titlesize", font_scale)
+    label_fs = fontsize("axes.labelsize", font_scale)
+    tick_fs = fontsize("xtick.labelsize", font_scale)
+    legend_fs = fontsize("legend.fontsize", font_scale)
+    id_fs = 0.9 * fontsize("legend.fontsize") * font_scale
+
+    # --- positive contrasts and significance --------------------------------
+    df["_is_positive"] = df[CONTRAST].map(is_positive_contrast)
+    df["_sig"] = df["_significant"].astype(bool)   # only fades lines; never filters them
+    if values_to_show == "positive":
+        df = df[df["_is_positive"]]
+    elif values_to_show == "negative":
+        df = df[~df["_is_positive"]]
+    if df.empty:
+        raise ValueError("No rows to plot after applying `values_to_show` filter.")
+
+    # --- color, line style and opacity per line ------------------------------
+    panel_order = list(dict.fromkeys(df[PANEL]))
+    signal_order = list(dict.fromkeys(df[SIGNAL]))
+    color_of = {s: GROUP_COLORS[g] for g, signals in SIGNAL_GROUPS.items() for s in signals}
+    alpha_of = _group_alphas(signal_order)
+
+    def linestyle_for(signal, contrast):
+        return SUFFIX_LINESTYLES.get(contrast_suffix(contrast), "-")
+
+    def alpha_for(signal, is_positive):
+        return alpha_of.get(signal, 1.0)
+
+    # --- one ID per drawn line ----------------------------------------------
+    # A signal drawn as a single line keeps its bare ID (R1); a signal drawn as
+    # several lines gets signed IDs (R1+/R1-, A1++/A1+/A1-/A1--).
+    contrasts_of, positive_of = {}, {}
+    for (signal, contrast), g in df.groupby([SIGNAL, CONTRAST], sort=False):
+        contrasts_of.setdefault(signal, []).append(contrast)
+        positive_of[(signal, contrast)] = bool(g["_is_positive"].iloc[0])
+    line_id_of = {}
+    for signal, contrasts in contrasts_of.items():
+        base = SIGNAL_IDS.get(signal)
+        if base:
+            for contrast in contrasts:
+                line_id_of[(signal, contrast)] = (
+                    base + minus(contrast_suffix(contrast)) if len(contrasts) > 1 else base)
+
+    # --- one panel per dimension ----------------------------------------------
+    fig, axarr = plt.subplots(1, len(panel_order), figsize=FIGSIZE, sharey=True, squeeze=False)
+    for ax, panel in zip(axarr[0], panel_order):
+        sub = df[df[PANEL] == panel]
+        anchors = {}  # line ID -> (x, y, color, is_sig, rank) of its label
+
+        # lines and CI bands, one per (signal, contrast)
+        for (signal, contrast), g in sub.groupby([SIGNAL, CONTRAST], sort=False):
+            g = g.sort_values(X)
+            is_positive = bool(g["_is_positive"].iloc[0])
+            is_sig = bool(g["_sig"].iloc[0])
+            color = color_of[signal]
+            alpha = alpha_for(signal, is_positive) if is_sig else nonsignificant_alpha
+
+            # label anchor: a shared ID prefers a significant, then positive,
+            # then the most extreme line
+            lid = line_id_of.get((signal, contrast))
+            if lid:
+                row = g.iloc[-1]
+                rank = (is_sig, is_positive, abs(row[Y]))
+                prev = anchors.get(lid)
+                if prev is None or rank > prev[4]:
+                    anchors[lid] = (row[X], row[Y], color, is_sig, rank)
+
+            ax.plot(g[X], g[Y], color=color, alpha=alpha, linewidth=LINEWIDTH,
+                    linestyle=linestyle_for(signal, contrast),
+                    zorder=(3 if is_positive else 2) - (0 if is_sig else 1.5))
+            ax.fill_between(g[X], g[CI_LOW], g[CI_HIGH], color=color,
+                            alpha=CI_ALPHA * alpha,   # tracks its line
+                            linewidth=0, zorder=1)
+
+        # reference line and the respondent range inside the plot
+        if show_random:
+            ax.axhline(0.5, color=RANDOM_COLOR, linewidth=0.4, linestyle=(0, (5, 3)), zorder=0)
+        ref = (x_reference or {}).get(panel)
+        if ref is not None and sd_range_style == "brackets":
+            _draw_x_reference_brackets(ax, ref, 0.85 * tick_fs)
+        elif ref is not None and sd_range_style == "shade":
+            _draw_x_reference_shade(ax, ref, 0.85 * tick_fs)
+
+        # titles, labels, spines
+        ax.set_title(titles.get(panel, panel), fontsize=title_fs, fontweight="bold", pad=3.6)
+        ax.set_xlabel(x_label.get(panel, ""), fontsize=label_fs)
+        ax.tick_params(labelsize=tick_fs)
+        ax.xaxis.set_major_locator(MultipleLocator(1))   # a tick per SD
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+
+        # culture strip and the respondent range on it
+        if culture_colors:
+            _draw_culture_strip(ax, culture_colors, culture_strip_height,
+                                vmin=sub[X].min(), vmax=sub[X].max())
+        if ref is not None and sd_range_style == "strip":
+            _draw_x_reference_strip(ax, ref, culture_strip_height)
+        elif ref is not None and sd_range_style == "box":
+            _draw_x_reference_box(ax, ref, culture_strip_height)
+
+        if anchors:
+            _annotate_line_ids(ax, anchors, "end", id_fs, nonsignificant_alpha)
+    axarr[0, 0].set_ylabel(Y_LABEL, fontsize=label_fs)
+
+    # --- legend: one column per signal group, above the panels ---------------
+    line_legend = dict(contrasts_of=contrasts_of, line_id_of=line_id_of,
+                       positive_of=positive_of, intensity_labels=CONTRAST_DISPLAY_LABELS,
+                       alpha_for=alpha_for)
+    metrics = _LegendMetrics(fig, legend_fs)   # text widths, for exact padding
+    columns = _supergroup_legend_columns(
+        SIGNAL_GROUPS, color_of, linestyle_for, group_labels, SIGNAL_IDS, line_legend,
+        GROUP_ID_PREFIX, metrics, indent="")
+    legend_handles, legend_texts, legend_colors = _stack_columns(columns)
+    leg = fig.legend(legend_handles, legend_texts, loc="upper center", bbox_to_anchor=(0.5, 1.0),
+                     ncol=len(columns), columnspacing=2.5, labelspacing=0.5, frameon=False,
+                     handlelength=_LEGEND_HANDLELENGTH, handletextpad=_LEGEND_HANDLETEXTPAD,
+                     fontsize=legend_fs, title=None)
+    _color_legend_texts(leg, legend_colors)
+    _resize_legend_lines(leg, legend_fs)
+
+    # make room for the legend, measured once rendered: a band above the panels
+    needed = _rendered_height_inches(fig, leg) + 0.09
+    fig.set_figheight(FIGSIZE[1] + needed)
+    fig.tight_layout(rect=(0, 0, 1, 1 - needed / (FIGSIZE[1] + needed)))
+
+    # key to the respondent range on the culture strip: in the first legend
+    # column, its bottom level with the legend's last row
+    if x_reference is not None and sd_range_style in ("strip", "box"):
+        texts = leg.get_texts()
+        first_row = next(t for t in texts[:len(texts) // len(columns)] if t.get_text().strip())
+        last_row = [t for t in texts if t.get_text().strip()][-1]
+        _draw_x_reference_key(fig, first_row, last_row, culture_colors, sd_range_style,
+                              culture_strip_height, legend_fs)
     return fig

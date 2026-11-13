@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from libs.utils.constants import (CULTURAL_DIMENSIONS, FIG2_SIGNAL_ORDER, PREDICTOR_SIGNALS,
+from libs.utils.constants import (CULTURAL_DIMENSIONS, PREDICTOR_SIGNALS,
                                   SIGNAL_CONTRASTS, SIGNAL_GROUPS)
 
 SIGNAL_PREDICTORS = {s: p for p, s in PREDICTOR_SIGNALS.items()}
@@ -12,7 +12,7 @@ SIGNAL_PREDICTORS = {s: p for p, s in PREDICTOR_SIGNALS.items()}
 def fig2_table() -> pd.DataFrame:
     """fig2.csv layout: a header row per signal, then its levels, by y_id (top = highest)."""
     rows = []
-    for signals in FIG2_SIGNAL_ORDER.values():
+    for signals in SIGNAL_GROUPS.values():
         for signal in signals:
             rows.append(dict(label_text=signal, AME=np.nan, lower=np.nan, upper=np.nan,
                              is_header="TRUE"))
@@ -67,7 +67,21 @@ def predprob_values() -> pd.DataFrame:
         for signal in signals:
             for contrast in SIGNAL_CONTRASTS[signal]:
                 order += 1
-                rows.append(dict(group=group, mechanism=signal, contrast=contrast,
+                rows.append(dict(group=group, signal=signal, contrast=contrast,
                                  row_order=str(order), low="0.500", low_se="0.010",
                                  mean="0.510", mean_se="0.011", high="0.520", high_se="0.012"))
     return pd.DataFrame(rows)
+
+
+def write_predprob_mean_sd(folder) -> None:
+    """si_table_<stem>_predicted_probabilities.csv of every dimension, as in
+    results/pre/predicted_probabilities_mean_sd/: each line rises by 0.01 from
+    Low to Mean to High (index -1, 0, 1)."""
+    from libs.effects.loaders import values_file
+    for key in CULTURAL_DIMENSIONS:
+        rows = [dict(dimension=key, mechanism=signal, contrast=contrast, moderator_level=level,
+                     moderator_value=k - 1.0, sample_sd=1.0,
+                     estimate=0.5 + 0.01 * k, **{"std.error": 0.01})
+                for signal, contrasts in SIGNAL_CONTRASTS.items() for contrast in contrasts
+                for k, level in enumerate(("Low", "Mean", "High"))]
+        pd.DataFrame(rows).to_csv(values_file(folder, key), index=False)

@@ -17,7 +17,7 @@ Shares exclude respondents with no recorded answer unless --keep-unanswered;
 "-99" (seen but skipped) is kept as "Do not know" (SA) or "No answer" (SD).
 Questions missing from the SI table are skipped with a note. Figures go to
 <out-dir>/<SA|SD>/<id>_<name>_<kind>.<ext>; the plotted shares to
-<table-dir>/<id>_<name>_<kind>_distribution.csv (mobility: *_table.csv).
+<tables-dir>/<id>_<name>_<kind>_distribution.csv (mobility: *_table.csv).
 
 Examples (from the repository root):
   python code/scripts/plot_survey_descriptives.py                # all available
@@ -67,7 +67,7 @@ def parse_args():
     ap.add_argument("--title", action="store_true", help="add the question as title")
     ap.add_argument("--no-csv", action="store_true",
                     help="only save the figures, not the tables of plotted shares")
-    ap.add_argument("--table-dir", type=Path, default=paths.DESCRIPTIVES_DIR,
+    ap.add_argument("--tables-dir", type=Path, default=paths.DESCRIPTIVES_DIR,
                     help="folder for the *_distribution.csv / *_table.csv tables "
                          "(default: %(default)s)")
     add_figure_args(ap, paths.DESCRIPTIVES_PLOTS_DIR, version=False)
@@ -114,7 +114,7 @@ def main():
     args = parse_args()
     set_paper_style()
     if not args.no_csv:
-        args.table_dir.mkdir(parents=True, exist_ok=True)
+        args.tables_dir.mkdir(parents=True, exist_ok=True)
 
     # --- one figure per question ------------------------------------------------
     qids = [q for q in args.questions or list(QUESTIONS) if q != MOBILITY]
@@ -134,7 +134,7 @@ def main():
         written = save_figure(fig, stem, args.ext)
         if not args.no_csv:   # plotted shares (%), for the SI text
             table = pct.rename("pct") if isinstance(pct, pd.Series) else pct
-            table.round(2).to_csv(args.table_dir / f"{stem.name}_distribution.csv",
+            table.round(2).to_csv(args.tables_dir / f"{stem.name}_distribution.csv",
                                   index_label="item" if QUESTIONS[qid].kind == "hbar" else "answer")
         print(f"{qid}: {size} -> {', '.join(map(str, written))}")
 
@@ -148,7 +148,7 @@ def main():
         stem = args.out_dir / "SD" / f"{MOBILITY}_mobility_{kind}"
         written = save_figure(fig, stem, args.ext)
         if not args.no_csv:   # all countries, short names
-            table.to_csv(args.table_dir / f"{stem.name}_table.csv", index=False)
+            table.to_csv(args.tables_dir / f"{stem.name}_table.csv", index=False)
         print(f"{MOBILITY}: {size} -> {', '.join(map(str, written))}")
 
 

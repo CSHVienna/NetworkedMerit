@@ -8,7 +8,7 @@ import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap
 
 from libs.survey.validation import QUESTIONS, SAMPLE_LABELS
-from libs.utils.constants import COMPARE_COLOR, GRID_COLOR, MAIN_COLOR, TEXT_COLOR
+from libs.utils.constants import COMPARE_COLOR, GRID_COLOR, MAIN_COLOR, REFERENCE_COLOR, TEXT_COLOR
 from libs.visuals.style import FIG_WIDTH, fontsize, percent_formatter, style_axis
 
 # Fonts and line widths come from `paper.mplstyle` (`style.set_paper_style`);
@@ -127,7 +127,7 @@ def plot_differences(ax, t: pd.DataFrame, xlabel: str, limit: float) -> None:
                     (1.0, yi), xycoords=("axes fraction", "data"), xytext=(3, 0),
                     textcoords="offset points", ha="left", va="center",
                     fontsize=fontsize("xtick.labelsize", 0.85), color=TEXT_COLOR)
-    ax.axvline(0, color="#888888", lw=0.5)
+    ax.axvline(0, color=REFERENCE_COLOR, lw=0.5)
     ax.set_yticks(yy)
     ax.set_yticklabels(t.index)
     ax.set_xlim(-limit, limit)

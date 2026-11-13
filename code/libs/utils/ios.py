@@ -21,15 +21,20 @@ def output_stem(out_dir: str | Path, name: str, version: str | None = None) -> P
     return Path(out_dir) / (f"{name}_v{version}" if version else name)
 
 
-def save_figure(fig, stem: str | Path, exts=("pdf",), dpi: int = 300,
-                close: bool = True) -> list[Path]:
+def save_figure(fig, stem: str | Path, exts=("pdf",), close: bool = True) -> list[Path]:
     """Save a matplotlib figure as ``<stem>.<ext>`` for every extension.
 
-    Creates the folder, saves with a tight bounding box and closes the figure
-    (unless ``close`` is False). Returns the written paths.
+    Creates the folder, saves with a tight bounding box at the resolution of
+    `paper.mplstyle` (its savefig.dpi, whether or not the style is in use; it
+    only affects rasterized parts of a PDF) and closes the figure (unless
+    ``close`` is False). Returns the written paths.
     """
+    import matplotlib
     import matplotlib.pyplot as plt
 
+    from libs.visuals.style import PAPER_STYLE
+
+    dpi = matplotlib.rc_params_from_file(PAPER_STYLE, use_default_template=False)["savefig.dpi"]
     stem = Path(stem)
     ensure_dir(stem.parent)
     paths = [stem.with_name(f"{stem.name}.{ext.lstrip('.')}") for ext in exts]

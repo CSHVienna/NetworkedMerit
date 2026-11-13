@@ -7,18 +7,6 @@ import numpy as np
 import pandas as pd
 
 
-def weighted_mean_sd(x, w) -> tuple[float, float]:
-    """Weighted mean and SD of ``x`` with frequency weights ``w`` (SD with N - 1).
-
-    Used for the respondent mean +- 1 SD of a country-level index, each country
-    weighted by its number of respondents.
-    """
-    x, w = np.asarray(x, float), np.asarray(w, float)
-    mean = np.average(x, weights=w)
-    sd = np.sqrt(np.sum(w * (x - mean) ** 2) / (w.sum() - 1))
-    return mean, sd
-
-
 def weighted_quantile(counts: pd.Series, q: float):
     """Value at quantile ``q`` of a distribution given as ``{value: count}``
     (index sorted ascending)."""

@@ -2,19 +2,21 @@
 
 * `load_fig2`: overall average marginal effects (results/pre/ame/fig2.csv).
 * `load_fig3`: predicted probabilities across the cultural dimensions, with a
-  significance flag from the p-value table.
-* `respondent_index_stats` / `respondent_sd_range`: respondent mean +- 1 SD of
-  each cultural index (the Low / Mean / High points of the SI tables).
+  significance flag from the interaction tests (`libs.effects.multiple_testing`).
+* `values_file` / `respondent_index_stats` / `respondent_sd_range`: the
+  probabilities at the respondent mean -/+ 1 SD of each index
+  (results/pre/predicted_probabilities_mean_sd/) and those three index values,
+  the Low / Mean / High points of the SI tables and of the Figure 3 range marks.
 """
 
 from pathlib import Path
 
 import pandas as pd
 
-from libs.utils.constants import CULTURAL_DIMENSIONS, FIG2_SIGNAL_ORDER
-from libs.utils.stats import weighted_mean_sd
+from libs.effects.multiple_testing import bh_table
+from libs.utils.constants import ALPHA, CULTURAL_DIMENSIONS, PANEL_LABELS, SIGNAL_GROUPS
 
-PANEL_LABELS = {d.panel: d.label for d in CULTURAL_DIMENSIONS.values()}
+LEVELS = {"Low": "low", "Mean": "mean", "High": "high"}   # moderator_level -> column
 
 
 def load_fig2(path: str | Path) -> pd.DataFrame:
@@ -33,7 +35,7 @@ def normalize_fig2(df: pd.DataFrame) -> pd.DataFrame:
     if "is_header" not in df.columns:
         return df
 
-    domain_of = {s: g for g, signals in FIG2_SIGNAL_ORDER.items() for s in signals}
+    domain_of = {s: g for g, signals in SIGNAL_GROUPS.items() for s in signals}
     rows, signal = [], None
     for _, r in df.sort_values("y_id", ascending=False).iterrows():
         if r["is_header"] is True or str(r["is_header"]).strip().upper() == "TRUE":
@@ -45,40 +47,29 @@ def normalize_fig2(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def parse_pvalue(value) -> float:
-    """p-value from the tables' text ("0.035", "< .001" -> 0.001; else NaN)."""
-    s = str(value).strip().lower().lstrip("<>=").strip()
-    try:
-        return float(s)
-    except ValueError:
-        return float("nan")
-
-
 def load_fig3(values_file: str | Path, pvalues_file: str | Path,
-              alpha: float = 0.05) -> pd.DataFrame:
+              alpha: float = ALPHA) -> pd.DataFrame:
     """Predicted probabilities per panel, x value and contrast, flagged ``_significant``.
 
-    A contrast is significant when its p-value (matched on panel + contrast
-    label, which are unique within a panel) is below ``alpha``; contrasts
-    without a p-value are flagged non-significant, with a warning. Columns
-    renamed for plotting: ``x`` -> ``cultural_index``, ``conf.low/high`` ->
-    ``conf_low/high``, plus ``index_name`` (the dimension label).
+    A contrast is significant when its interaction test (``pvalues_file``,
+    p recomputed exactly from z by `bh_table`, uncorrected) has p < ``alpha``;
+    tests are matched on panel + contrast label, which are unique within a
+    panel. Contrasts without a test are flagged non-significant, with a
+    warning. Columns renamed for plotting: ``x`` -> ``cultural_index``,
+    ``conf.low/high`` -> ``conf_low/high``, plus ``index_name`` (the dimension label).
     """
-    values_file, pvalues_file = Path(values_file), Path(pvalues_file)
+    values_file = Path(values_file)
     pred = pd.read_csv(values_file)
-    pval = pd.read_csv(pvalues_file)
-
     unknown = set(pred["panel"]) - set(PANEL_LABELS)
     if unknown:
         raise KeyError(f"{values_file.name} has unknown panels {sorted(unknown)}; "
                        f"expected {list(PANEL_LABELS)}")
 
-    # significant (panel, contrast) pairs
-    pval["_p"] = pval["p"].map(parse_pvalue)
-    significant = set(pval.loc[pval["_p"] < alpha, ["panel", "Contrast"]]
+    tests = bh_table(pvalues_file, alpha)
+    significant = set(tests.loc[tests["sig_raw"], ["panel", "Contrast"]]
                       .itertuples(index=False, name=None))
     missing = (set(zip(pred["panel"], pred["contrast_label"]))
-               - set(zip(pval["panel"], pval["Contrast"])))
+               - set(zip(tests["panel"], tests["Contrast"])))
     if missing:
         print(f"warning: no p-value for {sorted(missing)}; drawn as non-significant")
     pred["_significant"] = [(panel, contrast) in significant
@@ -90,33 +81,50 @@ def load_fig3(values_file: str | Path, pvalues_file: str | Path,
     return pred
 
 
-def respondent_index_stats(country_file: str | Path) -> pd.DataFrame:
-    """Respondent mean and SD of each cultural index, one row per dimension key.
+def values_file(values_dir: str | Path, key: str) -> Path:
+    """``<values_dir>/si_table_<stem>_predicted_probabilities.csv`` of a dimension."""
+    return Path(values_dir) / f"si_table_{CULTURAL_DIMENSIONS[key].values_stem}_predicted_probabilities.csv"
 
-    Each country of ``country_file`` (fig3_country_indices.csv) is weighted by
-    its ``n_respondents``; countries without a value are dropped. Columns:
-    N, J (countries), mean, sd, low (mean - sd), high (mean + sd), the
-    unweighted country mean / sd / min / max, and ``outside_low`` /
-    ``outside_high`` when low / high lie beyond the observed countries.
-    """
-    countries = pd.read_csv(country_file)
+
+def respondent_sd_points(values_dir: str | Path) -> pd.DataFrame:
+    """Respondent mean - 1 SD, mean and mean + 1 SD of each index (rows: dimension
+    keys; columns low, mean, high, sd): the index values the SI-table
+    probabilities were evaluated at (``moderator_value`` / ``sample_sd``)."""
     rows = {}
-    for key, dim in CULTURAL_DIMENSIONS.items():
-        d = countries.dropna(subset=[dim.index_col])
-        x, w = d[dim.index_col].to_numpy(float), d["n_respondents"].to_numpy(float)
-        mean, sd = weighted_mean_sd(x, w)
-        rows[key] = dict(N=int(w.sum()), J=len(d), mean=mean, sd=sd,
-                         low=mean - sd, high=mean + sd,
-                         country_mean=x.mean(), country_sd=x.std(ddof=1),
-                         country_min=x.min(), country_max=x.max(),
-                         outside_low=(mean - sd) < x.min(),
-                         outside_high=(mean + sd) > x.max())
+    for key in CULTURAL_DIMENSIONS:
+        d = pd.read_csv(values_file(values_dir, key))
+        at = d.groupby("moderator_level")["moderator_value"].first()
+        rows[key] = {col: float(at[level]) for level, col in LEVELS.items()}
+        rows[key]["sd"] = float(d["sample_sd"].iloc[0])
     return pd.DataFrame(rows).T
 
 
-def respondent_sd_range(country_file: str | Path) -> dict[str, dict[str, float]]:
-    """``{dimension label: {"low", "mean", "high"}}`` (respondent mean +- 1 SD)."""
-    stats = respondent_index_stats(country_file)
-    return {CULTURAL_DIMENSIONS[key].label: {k: float(stats.at[key, k]) for k in ("low", "mean", "high")}
-            for key in stats.index}
+def respondent_index_stats(country_file: str | Path, values_dir: str | Path) -> pd.DataFrame:
+    """Respondent mean -/+ 1 SD of each index and where they sit among the countries.
 
+    One row per dimension key: low, mean, high, sd (`respondent_sd_points`);
+    N (respondents) and J (countries with a value) from ``country_file``
+    (fig3_country_indices.csv); the unweighted country mean / sd / min / max;
+    and ``outside_low`` / ``outside_high`` when low / high lie beyond the
+    observed countries (an extrapolation).
+    """
+    countries = pd.read_csv(country_file)
+    points = respondent_sd_points(values_dir)
+    rows = {}
+    for key, dim in CULTURAL_DIMENSIONS.items():
+        d = countries.dropna(subset=[dim.index_col])
+        x = d[dim.index_col].to_numpy(float)
+        p = points.loc[key]
+        rows[key] = dict(N=int(d["n_respondents"].sum()), J=len(d),
+                         mean=p["mean"], sd=p["sd"], low=p["low"], high=p["high"],
+                         country_mean=x.mean(), country_sd=x.std(ddof=1),
+                         country_min=x.min(), country_max=x.max(),
+                         outside_low=p["low"] < x.min(), outside_high=p["high"] > x.max())
+    return pd.DataFrame(rows).T
+
+
+def respondent_sd_range(values_dir: str | Path) -> dict[str, dict[str, float]]:
+    """``{dimension label: {"low", "mean", "high"}}`` (respondent mean -/+ 1 SD)."""
+    points = respondent_sd_points(values_dir)
+    return {CULTURAL_DIMENSIONS[key].label: {k: float(points.at[key, k]) for k in ("low", "mean", "high")}
+            for key in points.index}

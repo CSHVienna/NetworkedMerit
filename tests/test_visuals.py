@@ -5,21 +5,12 @@ import pandas as pd
 import pytest
 
 import synthetic
-from libs.effects import loaders, multiple_testing
-from libs.effects.contrasts import line_order
+from libs.effects import loaders, moderation, multiple_testing
+from libs.utils.constants import CONTRAST_DISPLAY_LABELS, CONTRAST_ORDER
 from libs.utils.ios import output_stem, save_figure
 from libs.visuals import ame_forest_plot, predprob_culture, survey, validation
-from libs.visuals.multiple_testing import plot_pvalue_grid
+from libs.visuals.multiple_testing import plot_figure3_summary, plot_pvalue_grid
 from libs.visuals.style import tint
-
-
-@pytest.fixture
-def fig3(tmp_path):
-    values, pvalues = synthetic.fig3_tables()
-    values.to_csv(tmp_path / "values.csv", index=False)
-    pvalues.to_csv(tmp_path / "pvalues.csv", index=False)
-    synthetic.country_indices().to_csv(tmp_path / "countries.csv", index=False)
-    return tmp_path
 
 
 def _texts(fig):
@@ -45,38 +36,57 @@ def test_figure2():
     plt.close(fig)
 
 
+def test_figure2_signal_ids():
+    df = synthetic.fig2_table()
+    fig, _ = ame_forest_plot.plot_ame_forest(df, signal_ids=True)
+    assert {"R1: Broker advantage", "A1: Rich-get-richer"} <= _texts(fig)
+    plt.close(fig)
+    fig, _ = ame_forest_plot.plot_ame_forest(df)
+    assert "Broker advantage" in _texts(fig) and "R1: Broker advantage" not in _texts(fig)
+    plt.close(fig)
+
+
+def test_figure2_follows_figure3_order():
+    """Rows in Figure 3 legend order (`CONTRAST_ORDER`), whatever the input order."""
+    df = loaders.normalize_fig2(synthetic.fig2_table()).iloc[::-1]
+    fig, ax = ame_forest_plot.plot_ame_forest(df)
+    shown = [t.get_text() for t in ax.get_yticklabels()]
+    expected = [CONTRAST_DISPLAY_LABELS.get(c, c) for c in CONTRAST_ORDER if c in set(df["level"])]
+    assert shown == expected
+    plt.close(fig)
+
+
 @pytest.mark.parametrize("style", predprob_culture.X_REFERENCE_STYLES)
-def test_figure3(fig3, style):
-    df = loaders.load_fig3(fig3 / "values.csv", fig3 / "pvalues.csv")
-    ref = loaders.respondent_sd_range(fig3 / "countries.csv")
-    fig = predprob_culture.plot_figure3(df, values_to_show="all", bipolar=True,
-                                        show_culture_colors=True, show_random=True,
-                                        x_reference=ref, sd_range_style=style)
+def test_figure3(fig3_files, style):
+    df = loaders.load_fig3(fig3_files / "values.csv", fig3_files / "pvalues.csv")
+    ref = loaders.respondent_sd_range(fig3_files)
+    fig = predprob_culture.plot_figure3(df, x_reference=ref, sd_range_style=style)   # paper defaults
     texts = _texts(fig)
     assert {"a) Universalism", "d) Traditionalism", "R1+", "A3−−"} <= texts
     plt.close(fig)
 
 
-def test_figure3_positive_only(fig3):
-    df = loaders.load_fig3(fig3 / "values.csv", fig3 / "pvalues.csv")
-    fig = predprob_culture.plot_figure3(df, level_labels=True)
+def test_figure3_positive_only(fig3_files):
+    df = loaders.load_fig3(fig3_files / "values.csv", fig3_files / "pvalues.csv")
+    fig = predprob_culture.plot_figure3(df, values_to_show="positive", level_labels=True)
     assert any("(referred)" in t for t in _texts(fig))
     plt.close(fig)
 
 
-def test_plot_ame_rejects_bad_options(fig3):
-    df = loaders.load_fig3(fig3 / "values.csv", fig3 / "pvalues.csv")
+def test_figure3_rejects_bad_options(fig3_files):
+    df = loaders.load_fig3(fig3_files / "values.csv", fig3_files / "pvalues.csv")
     with pytest.raises(ValueError):
-        predprob_culture.plot_ame(df, values_to_show="some")
+        predprob_culture.plot_figure3(df, values_to_show="some")
     with pytest.raises(ValueError):    # strip needs the culture colors
-        predprob_culture.plot_ame(df, x_reference={"Universalism": {"low": 0, "mean": 1, "high": 2}},
-                                  x_reference_style="strip")
+        predprob_culture.plot_figure3(df, show_culture_colors=False, sd_range_style="strip",
+                                      x_reference={"Universalism": {"low": 0, "mean": 1, "high": 2}})
 
 
-def test_pvalue_grid(fig3):
-    df = multiple_testing.bh_table(fig3 / "pvalues.csv")
-    fig = plot_pvalue_grid(df, line_order(), list(loaders.PANEL_LABELS.values()))
-    assert "R1+" in {t.get_text() for t in fig.axes[0].get_yticklabels()}
+def test_pvalue_grid(fig3_files):
+    df = multiple_testing.bh_table(fig3_files / "pvalues.csv")
+    fig = plot_pvalue_grid(df)
+    assert {"Relational signals", "R1: Broker advantage", "Referred by someone trusted   R1+",
+            "low → high power distance"} <= _texts(fig)
     plt.close(fig)
 
 
@@ -114,3 +124,19 @@ def test_validation_figures():
     assert validation.difference_limit(shares) == 12
     for fig in figs:
         plt.close(fig)
+
+
+@pytest.mark.parametrize("use_bh", [False, True])
+def test_moderation_summary_figure(fig3_files, use_bh):
+    bh = multiple_testing.bh_table(fig3_files / "pvalues.csv")
+    df = moderation.moderation_summary(moderation.change_at_sd(fig3_files), bh, use_bh=use_bh)
+    fig = plot_figure3_summary(df, moderation.RANGE_LABELS["sd"], use_bh=use_bh)
+    texts = _texts(fig)
+    assert {"Relational signals", "R1: Broker advantage", "▲ +2.0"} <= texts
+    assert "Referred by someone trusted   R1+" in texts
+    plt.close(fig)
+
+
+def test_minus():
+    from libs.visuals.style import minus
+    assert minus("R1-") == "R1−" and minus("-3.4 → 0.2") == "−3.4 → 0.2"

@@ -12,24 +12,13 @@ from typing import Literal
 
 import pandas as pd
 
-import re
 import textwrap
 
 from .config import get_base_path, get_country_indices
 from .loaders import CSVLoader, XLSXLoader
-from .loaders.base import BaseLoader, LoaderResult
+from .loaders.base import BaseLoader, LoaderResult, to_code_name
 from .normalize import GLOBE_COUNTRY_MERGE, is_valid_iso_country_code, resolve, short_name
 from .schema import MODE_ALL_YEARS, MODE_LATEST_AVAILABLE, MODE_LATEST_FULL_YEAR_PER_COUNTRY, MODE_LATEST_YEAR, STANDARD_COLUMNS
-
-
-def _to_code_name(s: str) -> str:
-    """Turn a human-readable name into a simplified code (for backfilling index_code)."""
-    if pd.isna(s) or not str(s).strip():
-        return ""
-    s = str(s).strip().lower()
-    s = re.sub(r"[^\w\s-]", "", s)
-    s = re.sub(r"[\s\-/]+", "_", s)
-    return s.strip("_")
 
 
 def _warn_name_collisions(df: pd.DataFrame, key: list[str]) -> None:
@@ -241,7 +230,7 @@ class CountryIndices:
         df = _add_short_names(df)
         df = df.drop(columns=["country"], errors="ignore")
         if "index_code" not in df.columns or df["index_code"].isna().all():
-            df["index_code"] = df["index_name"].astype(str).map(_to_code_name)
+            df["index_code"] = df["index_name"].astype(str).map(to_code_name)
         df = df[list(STANDARD_COLUMNS)]
         key = ["country_id", "index_code", "year"]
         _report_unmatched(df)
@@ -263,7 +252,7 @@ class CountryIndices:
         if not df.empty and "country_short" not in df.columns:  # cache built before country_short
             df = _add_short_names(df)
         if not df.empty and ("index_code" not in df.columns or df["index_code"].isna().all()):
-            df["index_code"] = df["index_name"].astype(str).map(_to_code_name)
+            df["index_code"] = df["index_name"].astype(str).map(to_code_name)
         return df
 
     def _write_cache(self, df: pd.DataFrame, path: Path) -> None:
@@ -279,7 +268,7 @@ class CountryIndices:
         """One row per (country_id, index_code): each country's latest available year (years may differ across countries)."""
         df = df.copy()
         if "index_code" not in df.columns or df["index_code"].isna().all():
-            df["index_code"] = df["index_name"].astype(str).map(_to_code_name)
+            df["index_code"] = df["index_name"].astype(str).map(to_code_name)
         df["year"] = pd.to_numeric(df["year"], errors="coerce")
         has_year = df["year"].notna()
         no_year = df[~has_year].drop_duplicates(subset=["country_id", "index_code"], keep="first")
@@ -313,7 +302,7 @@ class CountryIndices:
         """One row per (country_id, index_code): only the single latest year per index (same year for all countries within each index)."""
         df = df.copy()
         if "index_code" not in df.columns or df["index_code"].isna().all():
-            df["index_code"] = df["index_name"].astype(str).map(_to_code_name)
+            df["index_code"] = df["index_name"].astype(str).map(to_code_name)
         df["year"] = pd.to_numeric(df["year"], errors="coerce")
         has_year = df[df["year"].notna()]
         no_year = df[df["year"].isna()].drop_duplicates(subset=["country_id", "index_code"], keep="first")
@@ -352,7 +341,7 @@ class CountryIndices:
         """Filter full table: only indices with multiple years; keep full timeseries."""
         df = df.copy()
         if "index_code" not in df.columns or df["index_code"].isna().all():
-            df["index_code"] = df["index_name"].astype(str).map(_to_code_name)
+            df["index_code"] = df["index_name"].astype(str).map(to_code_name)
         df["year"] = pd.to_numeric(df["year"], errors="coerce")
         df = df[df["year"].notna()]
         if df.empty:
@@ -376,7 +365,7 @@ class CountryIndices:
         """
         df = df.copy()
         if "index_code" not in df.columns or df["index_code"].isna().all():
-            df["index_code"] = df["index_name"].astype(str).map(_to_code_name)
+            df["index_code"] = df["index_name"].astype(str).map(to_code_name)
         df["year"] = pd.to_numeric(df["year"], errors="coerce")
 
         valid = df[df["year"].notna() & df["index_value"].notna()].copy()

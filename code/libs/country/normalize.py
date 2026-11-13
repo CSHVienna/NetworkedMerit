@@ -338,8 +338,8 @@ def short_name(country: str) -> str:
     return getattr(record, "common_name", None) or record.name
 
 
-def standardize_countries(names) -> "pd.DataFrame":
-    """One row per input value with the project-wide country identity.
+def standardize_countries(names):
+    """One row per input value (a pandas DataFrame) with the project-wide country identity.
 
     Columns: ``country_original``, ``country_code`` (ISO 3166-1 alpha-3; None when
     not a country), ``country_name`` (ISO name) and ``country_short`` (display
