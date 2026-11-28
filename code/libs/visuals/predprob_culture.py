@@ -29,7 +29,7 @@ from libs.effects.contrasts import contrast_suffix, is_positive_contrast
 from libs.utils.constants import (CONTRAST_DISPLAY_LABELS, CULTURAL_DIMENSIONS, CULTURE_PALETTE,
                                   GROUP_COLORS, GROUP_ID_PREFIX, SIGNAL_GROUPS, SIGNAL_IDS,
                                   SIGNAL_LABELS, SIGNAL_LABELS_WITH_LEVEL)
-from libs.visuals.style import FIG_WIDTH, fontsize, minus
+from libs.visuals.style import FIG_WIDTH, center_arrows, fontsize, minus
 
 TITLE = "Predicted probability of selection across cultural dimensions"
 
@@ -696,6 +696,7 @@ def plot_figure3(df, *, values_to_show="all", level_labels=False, bipolar=True,
         # titles, labels, spines
         ax.set_title(titles.get(panel, panel), fontsize=title_fs, fontweight="bold", pad=3.6)
         ax.set_xlabel(x_label.get(panel, ""), fontsize=label_fs)
+        center_arrows(ax.xaxis.label)
         ax.tick_params(labelsize=tick_fs)
         ax.xaxis.set_major_locator(MultipleLocator(1))   # a tick per SD
         ax.spines["top"].set_visible(False)

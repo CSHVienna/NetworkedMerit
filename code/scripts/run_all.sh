@@ -7,7 +7,7 @@
 # FIG2_VERSION and FIG3_VERSION are required: the version of each paper figure, used
 # only in its file name (..._v<N>.pdf), not its look. Without them nothing runs.
 #
-# Inputs are always read from data/, results/pre/ and results/_provisional (see
+# Inputs are always read from data/ and results/pre/ (see
 # README.md); nothing is written there. Everything this script writes goes to
 # plots/ and results/post/ (or below the folder given), so a clean rerun is
 #   rm -r plots results/post/ && FIG2_VERSION=5 FIG3_VERSION=23 bash code/scripts/run_all.sh

@@ -86,8 +86,8 @@ python code/scripts/build_attributes_table.py --out-dir results/post/latex/conjo
 ```
 
 ```bash
-### Average marginal effects of the base model (Table A7; inputs still provisional)
-python code/scripts/build_ame_table.py --ames-file results/_provisional/base_ames.csv --summary-file results/_provisional/base_model_summary.csv --out-dir results/post/latex/average_marginal_effects/
+### Average marginal effects of the base model (Table A7)
+python code/scripts/build_ame_table.py --ames-file results/pre/ame_mean_se/si_table_base_ames.csv --summary-file results/pre/ame_mean_se/si_table_base_ames_model_summary.csv --out-dir results/post/latex/average_marginal_effects/
 ```
 
 ```bash

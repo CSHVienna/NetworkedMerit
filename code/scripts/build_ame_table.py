@@ -5,9 +5,7 @@ Average marginal effects with their cluster-robust SE and p-value per contrast
 (--ames-file) and the model summary (--summary-file), in the layout of the
 compact predicted-probability tables (A8-A11, build_predprob_tables.py).
 Writes <out-dir>/average_marginal_effects_base.tex.
-
-The default inputs are provisional (results/_provisional/): typed in from
-Table A7 itself, to be replaced by the model export.
+Default inputs: results/pre/ame_mean_se/.
 
 Example (from the repository root):
   python code/scripts/build_ame_table.py

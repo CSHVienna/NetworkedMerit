@@ -10,11 +10,11 @@ from libs.utils.constants import CONTRAST_DISPLAY_LABELS, CONTRAST_ORDER
 from libs.utils.ios import output_stem, save_figure
 from libs.visuals import ame_forest_plot, predprob_culture, survey, validation
 from libs.visuals.multiple_testing import plot_figure3_summary, plot_pvalue_grid
-from libs.visuals.style import tint
+from libs.visuals.style import center_arrows, plain_text, tint
 
 
 def _texts(fig):
-    return {t.get_text() for t in fig.findobj(plt.Text)}
+    return {plain_text(t) for t in fig.findobj(plt.Text)}
 
 
 def test_tint():
@@ -140,3 +140,23 @@ def test_moderation_summary_figure(fig3_files, use_bh):
 def test_minus():
     from libs.visuals.style import minus
     assert minus("R1-") == "R1−" and minus("-3.4 → 0.2") == "−3.4 → 0.2"
+
+
+@pytest.mark.parametrize("backend", ["agg", "pdf"])
+def test_center_arrows_keeps_plain_layout(backend):
+    """Only the drawn arrow changes: the box (layout, saved bounding box) is
+    the plain text's, in raster and vector output."""
+    from matplotlib.backends.backend_pdf import PdfFile, RendererPdf
+    import io
+    fig = plt.figure()
+    plain = fig.text(0.1, 0.5, "secular → traditional", va="top")
+    centered = fig.text(0.1, 0.5, "secular → traditional", va="top")
+    center_arrows(centered)
+    if backend == "agg":
+        renderer = fig.canvas.get_renderer()
+    else:
+        renderer = RendererPdf(PdfFile(io.BytesIO()), fig.dpi, *fig.get_size_inches())
+    assert plain_text(centered) == "secular → traditional" != centered.get_text()
+    assert (centered.get_window_extent(renderer).bounds
+            == plain.get_window_extent(renderer).bounds)
+    plt.close(fig)

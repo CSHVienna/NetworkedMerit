@@ -56,3 +56,51 @@ def minus(text: str) -> str:
     """``text`` with every ASCII hyphen-minus replaced by the typographic minus
     (line IDs "R1-" -> "R1−", signed numbers "-3.4" -> "−3.4")."""
     return str(text).replace("-", MINUS)
+
+
+class _CenteredArrowText:
+    """Mixin for a text artist (`center_arrows`): laid out as its plain text,
+    drawn with mathtext arrows on the plain text's baseline."""
+
+    def _get_layout(self, renderer):
+        from matplotlib.backends.backend_agg import RendererAgg
+        from matplotlib.mathtext import MathTextParser
+        drawn = self._text
+        self._text = self._plain_text
+        try:
+            bbox, plain_lines, descent = super()._get_layout(renderer)
+        finally:
+            self._text = drawn
+        _, lines, _ = super()._get_layout(renderer)
+        dy = plain_lines[0][3] - lines[0][3]   # baseline of the plain first line
+        if not isinstance(renderer, RendererAgg):
+            # vector output (PDF, PS, SVG) draws mathtext above its baseline by
+            # the rounding of its box height up to whole points: undo it
+            glyphs = MathTextParser("path").parse(drawn, 72, self._fontproperties).glyphs
+            dy -= renderer.points_to_pixels(glyphs[0][4])
+        return bbox, [(line, wh, x, y + dy) for line, wh, x, y in lines], descent
+
+
+def center_arrows(text) -> None:
+    """Draw every "→" of the text artist ``text`` (a label, a `Text` or an
+    annotation) centered on the lowercase letters.
+
+    The text font's own arrow (Arial / Liberation Sans) sits low, so the arrow
+    is drawn by mathtext (DejaVu Sans glyph). Everything else stays the plain
+    text's: its box (so layout, `tight_layout` and the saved bounding box are
+    unchanged) and its baseline, whatever the renderer. Hooks into matplotlib's
+    private `Text._get_layout` (checked with matplotlib 3.10). A text without
+    an arrow is left untouched."""
+    plain = text.get_text()
+    if "→" not in plain:
+        return
+    cls = type(text)
+    if not issubclass(cls, _CenteredArrowText):
+        text.__class__ = type(f"CenteredArrow{cls.__name__}", (_CenteredArrowText, cls), {})
+    text._plain_text = plain
+    text.set_text(plain.replace("→", r"$\mathrm{→}$"))
+
+
+def plain_text(text) -> str:
+    """The string of the text artist ``text`` as written (before `center_arrows`)."""
+    return getattr(text, "_plain_text", text.get_text())

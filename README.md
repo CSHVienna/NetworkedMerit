@@ -20,7 +20,6 @@ responses and the email list are not shared (privacy); the aggregated tables are
 | `data/` | raw inputs: survey labels and exports, email list of invited authors, external country indices |
 | `results/pre/` | **given to us** (model estimates, aggregated survey tables); only read |
 | `results/post/` | **written by `run_all.sh`**; safe to delete and rebuild |
-| `results/_provisional/` | stand-ins until the real files arrive (Table A7 inputs); not shared |
 | `plots/` | figures of the paper and the SI; written by `run_all.sh`; in git |
 | `code/libs/` | all logic ([README](code/libs/README.md)) |
 | `code/scripts/` | one command-line script per output ([README](code/scripts/README.md): every step and its parameters) |
@@ -60,7 +59,7 @@ FIG2_VERSION=5 FIG3_VERSION=23 bash code/scripts/run_all.sh tmp/rerun  # → tmp
 ```
 `FIG2_VERSION` / `FIG3_VERSION` (required) only name the files of Fig. 2 and Fig. 3
 (`ame_plot_overall_v<N>[_ids].pdf`, `pred_supergroups_RQ2-5_v<N>[_sd<style>].pdf`); pass a new
-one to keep the previous figure. It reads `data/`, `results/pre/`, `results/_provisional/`
+one to keep the previous figure. It reads `data/` and `results/pre/`
 and writes only `plots/` and `results/post/`. Run step 3.1 once before. Each step and
 its parameters: [code/scripts/README.md](code/scripts/README.md).
 
@@ -68,8 +67,6 @@ its parameters: [code/scripts/README.md](code/scripts/README.md).
 
 * Cultural indices are z-scores across countries: 0 is the average **country**, in Fig. 3
   and the SI maps alike. "Mean ± 1 SD" (Results, SI tables) is across **respondents**.
-* Table A7 is built from `results/_provisional/`, typed in from the table itself until
-  the model export arrives.
 * The data-collection scripts (`batch_qualtrics_*`, `batch_openalex_*`,
   `batch_features_generator.py`) need API access and `config.conf` at the root:
   ```ini

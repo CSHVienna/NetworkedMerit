@@ -18,7 +18,7 @@ from matplotlib.patches import Patch
 from libs.effects.contrasts import line_tree
 from libs.utils.constants import (ALPHA, CONTRAST_DISPLAY_LABELS, CULTURAL_DIMENSIONS, GRID_COLOR,
                                   GROUP_COLORS, INK_COLOR, MUTED_COLOR, SIGNAL_LABELS, TEXT_COLOR)
-from libs.visuals.style import FIG_WIDTH, fontsize, minus, tint
+from libs.visuals.style import FIG_WIDTH, center_arrows, fontsize, minus, tint
 
 DIMENSIONS = [d.label for d in CULTURAL_DIMENSIONS.values()]
 # Row heights (in cell rows): group band, signal header, gap before a group.
@@ -82,9 +82,10 @@ def _grouped_grid(header_lines: dict[str, list[tuple[str, dict]]], tree: dict | 
     for j, dim in enumerate(DIMENSIONS):
         offset = 2
         for text, kw in header_lines[dim]:
-            ax.annotate(text, (j + .5, 1), xycoords=("data", "axes fraction"), xytext=(0, offset),
-                        textcoords="offset points", ha="center", va="bottom",
-                        **{"fontsize": fs, "color": INK_COLOR, **kw})
+            center_arrows(ax.annotate(text, (j + .5, 1), xycoords=("data", "axes fraction"),
+                                      xytext=(0, offset), textcoords="offset points",
+                                      ha="center", va="bottom",
+                                      **{"fontsize": fs, "color": INK_COLOR, **kw}))
             offset += 1.4 * kw.get("fontsize", fs)
 
     ax.set(xlim=(0, len(DIMENSIONS)), ylim=(y, 0), xticks=[], yticks=[])

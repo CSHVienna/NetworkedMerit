@@ -11,8 +11,7 @@ Layout::
                   pre/    given to us (model estimates, aggregated survey tables);
                           read by the scripts, never written
                   post/   written by code/scripts/run_all.sh; safe to delete and rebuild
-                  _*      never shared (_provisional/: stand-ins until the real
-                          files arrive; _backups/)
+                  _*      never shared (_backups/)
     plots/      figures for the paper and the SI (all written by run_all.sh)
 """
 
@@ -42,6 +41,10 @@ COUNTRY_INDICES_SOURCES = DATA_DIR / "external" / "country_indices"
 AME_DIR = PRE_DIR / "ame"                    # Figure 2
 FIG2_FILE = AME_DIR / "fig2.csv"
 
+BASE_AMES_DIR = PRE_DIR / "ame_mean_se"      # Table A7 (base model)
+BASE_AMES_FILE = BASE_AMES_DIR / "si_table_base_ames.csv"                         # AME, SE, p per contrast
+BASE_MODEL_SUMMARY_FILE = BASE_AMES_DIR / "si_table_base_ames_model_summary.csv"  # model summary
+
 PREDPROB_DIR = PRE_DIR / "predicted_probabilities"   # Figure 3 (full x range)
 FIG3_VALUES_FILE = PREDPROB_DIR / "fig3_values_all_panels.csv"
 FIG3_PVALUES_FILE = PREDPROB_DIR / "fig3_pvalues_all_panels.csv"
@@ -58,11 +61,6 @@ SI_MOBILITY = RESPONDENTS_SUMMARY_DIR / "SI_mobility_SD3_birth_vs_SD4_residence_
 
 EMAILS_SUMMARY_DIR = PRE_DIR / "emails_summary"   # targeted authors, aggregated
 TARGETED_CACHE = EMAILS_SUMMARY_DIR / "targeted_distributions_cache.csv"
-
-# --- results/_provisional: stand-ins, never shared -------------------------------
-PROVISIONAL_DIR = RESULTS_DIR / "_provisional"
-BASE_AMES_FILE = PROVISIONAL_DIR / "base_ames.csv"                  # Table A7: AME, SE, p per contrast
-BASE_MODEL_SUMMARY_FILE = PROVISIONAL_DIR / "base_model_summary.csv"   # Table A7: model summary
 
 # --- results/post/: written by run_all.sh --------------------------------------
 MULTIPLE_TESTING_DIR = POST_DIR / "multiple_testing"

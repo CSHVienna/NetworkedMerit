@@ -2,7 +2,7 @@
 
 One command-line script per output; the logic is in `code/libs/`. Every script runs
 from any directory, and `--help` lists its parameters. Defaults (`code/libs/utils/paths.py`):
-inputs from `data/`, `results/pre/`, `results/_provisional/`; outputs to `results/post/`
+inputs from `data/`, `results/pre/`; outputs to `results/post/`
 and `plots/`. `run_all.sh` runs everything below except the steps marked *once*, with
 the settings of the paper.
 
@@ -39,7 +39,7 @@ exactly one invited author (the numbers in the paper); without it, homonyms are 
 | SI, BH correction of Fig. 3 | `build_multiple_testing.py` | `--out`, `--out-dir` | `fig3_pvalues_all_panels.csv` → `results/post/multiple_testing/`, `plots/predprob_culture/fig3_pvalues_bh.pdf` |
 | SI, cultural values per country | `plot_cultural_values.py` | | `results/pre/cultural_indices/` → `plots/cultural_values/` |
 | SI Table A1, conjoint attributes | `build_attributes_table.py` | | (defined in `code/libs/effects/attributes_table.py`) → `results/post/latex/conjoint_attributes/` |
-| SI Table A7, base model | `build_ame_table.py` | | `results/_provisional/` → `results/post/latex/average_marginal_effects/` |
+| SI Table A7, base model | `build_ame_table.py` | | `results/pre/ame_mean_se/` → `results/post/latex/average_marginal_effects/` |
 | SI tables, predicted probabilities | `build_predprob_tables.py` | `--layouts compact_fig3` (default, in the SI; also `compact_simple`, `og`) → `predicted_probabilities_<layout>_<dimension>.tex` | `results/pre/predicted_probabilities_mean_sd/` → `results/post/latex/predicted_probabilities/` |
 
 ² The respondent mean ± 1 SD (the Low / Mean / High of the SI tables, read from
