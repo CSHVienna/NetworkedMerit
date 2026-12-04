@@ -34,9 +34,9 @@ exactly one invited author (the numbers in the paper); without it, homonyms are 
 | Output | Script | Main parameters | Reads → writes |
 |---|---|---|---|
 | Fig. 2 | `plot_AME_overall.py` | `--version $FIG2_VERSION`; without and with `--signal-ids` ("R1: Broker advantage", file name `_ids`) | `results/pre/ame/` → `plots/ame/` |
-| Fig. 3 | `plot_AME_culture.py` | `--version $FIG3_VERSION` (the defaults are the paper figure, with the ± 1 SD box); `--sd-range-style strip\|brackets\|shade` for the other range styles, `--no-show-sd-range` without it ² | `results/pre/predicted_probabilities/`, `results/pre/predicted_probabilities_mean_sd/` (± 1 SD) → `plots/predprob_culture/` |
+| Fig. 3 | `plot_AME_culture.py` | `--version $FIG3_VERSION --sd-range-style box` (the paper figure, with the ± 1 SD box); `--sd-range-style strip\|brackets\|shade` for the other range styles, no `--sd-range-style` without it, `--bh` for Benjamini-Hochberg significance (file name `_bh`) ² | `results/pre/predicted_probabilities/`, `results/pre/predicted_probabilities_mean_sd/` (± 1 SD) → `plots/predprob_culture/` |
 | SI, summary of Fig. 3 | `plot_AME_culture_summary.py` | `--range sd\|full`, with and without `--bh` (four runs) | `results/pre/predicted_probabilities/`, `results/pre/predicted_probabilities_mean_sd/` → `plots/predprob_culture/fig3_moderation_summary_<range>[_bh].pdf` |
-| SI, BH correction of Fig. 3 | `build_multiple_testing.py` | `--out`, `--out-dir` | `fig3_pvalues_all_panels.csv` → `results/post/multiple_testing/`, `plots/predprob_culture/fig3_pvalues_bh.pdf` |
+| SI, p-values of Fig. 3 before and after BH | `plot_pvalues_bh.py` | | `fig3_pvalues_all_panels.csv` → `plots/predprob_culture/fig3_pvalues_bh.pdf` |
 | SI, cultural values per country | `plot_cultural_values.py` | | `results/pre/cultural_indices/` → `plots/cultural_values/` |
 | SI Table A1, conjoint attributes | `build_attributes_table.py` | | (defined in `code/libs/effects/attributes_table.py`) → `results/post/latex/conjoint_attributes/` |
 | SI Table A7, base model | `build_ame_table.py` | | `results/pre/ame_mean_se/` → `results/post/latex/average_marginal_effects/` |

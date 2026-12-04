@@ -24,23 +24,6 @@ def wilson_ci(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     return (centre - half, centre + half)
 
 
-def p_from_z(z: float) -> float:
-    """Two-sided p-value of a standard-normal statistic: 2 * Phi(-|z|)."""
-    return math.erfc(abs(z) / math.sqrt(2))
-
-
-def benjamini_hochberg(p) -> np.ndarray:
-    """BH-adjusted p-values (same as statsmodels ``multipletests(method='fdr_bh')``)."""
-    p = np.asarray(p, float)
-    n = len(p)
-    order = np.argsort(p)
-    adjusted = p[order] * n / np.arange(1, n + 1)
-    adjusted = np.minimum.accumulate(adjusted[::-1])[::-1]
-    out = np.empty(n)
-    out[order] = np.minimum(adjusted, 1)
-    return out
-
-
 def cohen_kappa(confusion: pd.DataFrame) -> float:
     """Cohen's kappa of a confusion table (rows: truth, columns: prediction)."""
     n = confusion.to_numpy().sum()

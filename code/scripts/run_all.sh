@@ -18,7 +18,7 @@
 set -euo pipefail
 
 # Version of each paper figure (required): plots/ame/ame_plot_overall_v<FIG2_VERSION>.pdf,
-# plots/predprob_culture/pred_supergroups_RQ2-5_v<FIG3_VERSION>[_sd<style>].pdf
+# plots/predprob_culture/pred_supergroups_RQ2-5_v<FIG3_VERSION>[_sd<style>][_bh].pdf
 # (Figure 2 is written twice: without and with signal IDs, ..._v<FIG2_VERSION>_ids.pdf)
 missing=()
 for v in FIG2_VERSION FIG3_VERSION; do
@@ -39,7 +39,6 @@ S="$ROOT/code/scripts"
 P="$OUT/plots"
 R="$OUT/results"
 TEX="$R/post/latex"
-BH="$R/post/multiple_testing/fig3_pvalues_all_panels_bh.csv"
 cd "$ROOT"
 
 step() { echo; echo "=== $*"; }
@@ -52,13 +51,14 @@ step "Figure 2: overall AMEs (without and with signal IDs), and their SI table (
 "$PY" "$S/plot_AME_overall.py" --version "$FIG2_VERSION" --out-dir "$P/ame" --signal-ids
 "$PY" "$S/build_ame_table.py" --out-dir "$TEX/average_marginal_effects"
 
-step "Figure 3: predicted probabilities (respondent mean +- 1 SD as box = paper, strip, brackets, shade; then plain)"
-# the script's defaults are the paper figure (box)
+step "Figure 3: predicted probabilities (respondent mean +- 1 SD as box = paper, strip, brackets, shade; then plain; then paper with BH)"
+# the paper figure is --sd-range-style box; without --sd-range-style, no range
 FIG3=(--version "$FIG3_VERSION" --out-dir "$P/predprob_culture")
 for style in box strip brackets shade; do
   "$PY" "$S/plot_AME_culture.py" "${FIG3[@]}" --sd-range-style "$style"
 done
-"$PY" "$S/plot_AME_culture.py" "${FIG3[@]}" --no-show-sd-range
+"$PY" "$S/plot_AME_culture.py" "${FIG3[@]}"
+"$PY" "$S/plot_AME_culture.py" "${FIG3[@]}" --sd-range-style box --bh
 
 step "SI: summary of Figure 3 (change per line: respondent mean +- 1 SD and full range; uncorrected and BH)"
 for range in sd full; do
@@ -66,9 +66,9 @@ for range in sd full; do
   "$PY" "$S/plot_AME_culture_summary.py" --range "$range" --bh --out-dir "$P/predprob_culture"
 done
 
-step "SI: multiple-testing correction of Figure 3, predicted-probability tables"
-"$PY" "$S/build_multiple_testing.py" --out "$BH" --out-dir "$P/predprob_culture"
-"$PY" "$S/build_predprob_tables.py" --pvalues-file "$BH" --out-dir "$TEX/predicted_probabilities"
+step "SI: p-values of Figure 3 before and after BH, predicted-probability tables"
+"$PY" "$S/plot_pvalues_bh.py" --out-dir "$P/predprob_culture"
+"$PY" "$S/build_predprob_tables.py" --out-dir "$TEX/predicted_probabilities"
 
 step "SI: cultural values per country"
 "$PY" "$S/plot_cultural_values.py" --out-dir "$P/cultural_values"

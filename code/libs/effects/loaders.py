@@ -2,7 +2,8 @@
 
 * `load_fig2`: overall average marginal effects (results/pre/ame/fig2.csv).
 * `load_fig3`: predicted probabilities across the cultural dimensions, with a
-  significance flag from the interaction tests (`libs.effects.multiple_testing`).
+  significance flag from the interaction tests, uncorrected or BH-adjusted
+  (`libs.effects.multiple_testing`).
 * `values_file` / `respondent_index_stats` / `respondent_sd_range`: the
   probabilities at the respondent mean -/+ 1 SD of each index
   (results/pre/predicted_probabilities_mean_sd/) and those three index values,
@@ -48,15 +49,16 @@ def normalize_fig2(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def load_fig3(values_file: str | Path, pvalues_file: str | Path,
-              alpha: float = ALPHA) -> pd.DataFrame:
+              alpha: float = ALPHA, use_bh: bool = False) -> pd.DataFrame:
     """Predicted probabilities per panel, x value and contrast, flagged ``_significant``.
 
     A contrast is significant when its interaction test (``pvalues_file``,
-    p recomputed exactly from z by `bh_table`, uncorrected) has p < ``alpha``;
-    tests are matched on panel + contrast label, which are unique within a
-    panel. Contrasts without a test are flagged non-significant, with a
-    warning. Columns renamed for plotting: ``x`` -> ``cultural_index``,
-    ``conf.low/high`` -> ``conf_low/high``, plus ``index_name`` (the dimension label).
+    read by `bh_table`) has uncorrected p < ``alpha``, or with ``use_bh``
+    Benjamini-Hochberg-adjusted p < ``alpha``; tests are matched on panel +
+    contrast label, which are unique within a panel. Contrasts without a test
+    are flagged non-significant, with a warning. Columns renamed for plotting:
+    ``x`` -> ``cultural_index``, ``conf.low/high`` -> ``conf_low/high``, plus
+    ``index_name`` (the dimension label).
     """
     values_file = Path(values_file)
     pred = pd.read_csv(values_file)
@@ -66,7 +68,7 @@ def load_fig3(values_file: str | Path, pvalues_file: str | Path,
                        f"expected {list(PANEL_LABELS)}")
 
     tests = bh_table(pvalues_file, alpha)
-    significant = set(tests.loc[tests["sig_raw"], ["panel", "Contrast"]]
+    significant = set(tests.loc[tests["sig_bh" if use_bh else "sig_raw"], ["panel", "Contrast"]]
                       .itertuples(index=False, name=None))
     missing = (set(zip(pred["panel"], pred["contrast_label"]))
                - set(zip(tests["panel"], tests["Contrast"])))

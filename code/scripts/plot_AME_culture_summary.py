@@ -11,9 +11,10 @@ red (higher) where the interaction is significant, white where it is not.
   full  lowest- -> highest-scoring country, the ends of the Figure 3 x-axis
         (--values-file; as Discussion reads it)
 Significance is uncorrected p < --alpha (as in the paper; a dagger marks lines
-lost after Benjamini-Hochberg), or BH-adjusted p < --alpha with --bh. BH is
-computed from --pvalues-file as in build_multiple_testing.py. Both ranges are
-drawn on one color scale (the largest change of either), so the figures compare.
+lost after Benjamini-Hochberg), or BH-adjusted p < --alpha with --bh. Both
+p-values are read from --pvalues-file (p_value, and q_value: BH over all 80
+tests). Both ranges are drawn on one color scale (the largest change of
+either), so the figures compare.
 
 Writes <out-dir>/fig3_moderation_summary_<range>[_bh].<ext>.
 

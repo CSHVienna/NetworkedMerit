@@ -22,18 +22,6 @@ def test_wilson_ci():
     assert all(math.isnan(v) for v in stats.wilson_ci(0, 0))
 
 
-def test_p_from_z():
-    assert stats.p_from_z(1.959964) == pytest.approx(0.05, abs=1e-6)
-    assert stats.p_from_z(-1.959964) == pytest.approx(0.05, abs=1e-6)
-
-
-def test_benjamini_hochberg():
-    # reference values from statsmodels.multipletests(method="fdr_bh")
-    p = [0.01, 0.04, 0.03, 0.005]
-    assert stats.benjamini_hochberg(p) == pytest.approx([0.02, 0.04, 0.04, 0.02])
-    assert (stats.benjamini_hochberg([0.9, 0.95]) <= 1).all()
-
-
 def test_cohen_kappa():
     perfect = pd.DataFrame([[5, 0], [0, 5]], index=["a", "b"], columns=["a", "b"])
     assert stats.cohen_kappa(perfect) == pytest.approx(1.0)

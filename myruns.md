@@ -28,11 +28,14 @@ python code/scripts/plot_AME_overall.py --input results/pre/ame/fig2.csv --versi
 *Prediction probabilities by culture*
 
 ```bash
-### Paper figure (the defaults): range box on the color bar (respondent mean +/- 1 SD) -> ..._v25_sdbox.pdf
-python code/scripts/plot_AME_culture.py --values-file results/pre/predicted_probabilities/fig3_values_all_panels.csv --pvalues-file results/pre/predicted_probabilities/fig3_pvalues_all_panels.csv --values-dir results/pre/predicted_probabilities_mean_sd/ --out-dir plots/predprob_culture/ --version 25 --ext pdf
+### Paper figure: range box on the color bar (respondent mean +/- 1 SD) -> ..._v25_sdbox.pdf
+python code/scripts/plot_AME_culture.py --values-file results/pre/predicted_probabilities/fig3_values_all_panels.csv --pvalues-file results/pre/predicted_probabilities/fig3_pvalues_all_panels.csv --values-dir results/pre/predicted_probabilities_mean_sd/ --out-dir plots/predprob_culture/ --version 25 --ext pdf --sd-range-style box
+
+### Paper figure with Benjamini-Hochberg significance (over all 80 tests) -> ..._v25_sdbox_bh.pdf
+python code/scripts/plot_AME_culture.py --out-dir plots/predprob_culture/ --version 25 --ext pdf --sd-range-style box --bh
 
 ### Without the range -> ..._v25.pdf
-python code/scripts/plot_AME_culture.py --out-dir plots/predprob_culture/ --version 25 --ext pdf --no-show-sd-range
+python code/scripts/plot_AME_culture.py --out-dir plots/predprob_culture/ --version 25 --ext pdf
 
 ### Other range styles: strip (_sdstrip), brackets (_sdbrackets), shade (_sdrange)
 python code/scripts/plot_AME_culture.py --out-dir plots/predprob_culture/ --version 25 --ext pdf --sd-range-style strip
@@ -71,11 +74,11 @@ python code/scripts/plot_survey_descriptives.py SA1 SA3 SD1 SD2 SD3 SD4 SD7 SD8 
 python code/scripts/plot_survey_descriptives.py SD3_SD4 --ext pdf --out-dir plots/descriptives/ --tables-dir results/post/descriptives/ --keep-unanswered --mobility results/pre/respondents_summary/SI_mobility_SD3_birth_vs_SD4_residence_N5883.csv --mobility-top 25 --mobility-others --mobility-annotate "United States" Australia Canada Italy Germany India
 ```
 
-## Multiple testing (before the LaTeX tables: the predicted-probability tables read its CSV)
+## Multiple testing
 
 ```bash
-### Benjamini-Hochberg correction of the Figure 3 p-values (table and figure)
-python code/scripts/build_multiple_testing.py --pvalues-file results/pre/predicted_probabilities/fig3_pvalues_all_panels.csv --out results/post/multiple_testing/fig3_pvalues_all_panels_bh.csv --out-dir plots/predprob_culture/
+### Figure 3 p-values, uncorrected and Benjamini-Hochberg-adjusted (grid of the 80 tests)
+python code/scripts/plot_pvalues_bh.py --pvalues-file results/pre/predicted_probabilities/fig3_pvalues_all_panels.csv --out-dir plots/predprob_culture/
 ```
 
 ## LaTeX tables
@@ -93,7 +96,7 @@ python code/scripts/build_ame_table.py --ames-file results/pre/ame_mean_se/si_ta
 ```bash
 ### Predicted probabilities at the respondent mean -/+ 1 SD (one table per cultural dimension)
 ### Figure 3 layout only (in the SI) -> predicted_probabilities_compact_fig3_<dimension>.tex
-python code/scripts/build_predprob_tables.py --values-dir results/pre/predicted_probabilities_mean_sd/ --country-file results/pre/predicted_probabilities/fig3_country_indices.csv --pvalues-file results/post/multiple_testing/fig3_pvalues_all_panels_bh.csv --out-dir results/post/latex/predicted_probabilities/
+python code/scripts/build_predprob_tables.py --values-dir results/pre/predicted_probabilities_mean_sd/ --country-file results/pre/predicted_probabilities/fig3_country_indices.csv --pvalues-file results/pre/predicted_probabilities/fig3_pvalues_all_panels.csv --out-dir results/post/latex/predicted_probabilities/
 
 ### Also the other layouts -> predicted_probabilities_compact_simple_<dimension>.tex, predicted_probabilities_og_<dimension>.tex
 python code/scripts/build_predprob_tables.py --out-dir results/post/latex/predicted_probabilities/ --layouts compact_fig3 compact_simple og

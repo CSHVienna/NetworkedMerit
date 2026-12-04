@@ -1,7 +1,9 @@
 """Benjamini-Hochberg correction of the Figure 3 interaction tests.
 
-Figure 3 tests 80 interactions (20 lines x 4 cultural dimensions). BH is
-applied within each dimension; it changes no estimate, only the threshold.
+Figure 3 tests 80 interactions (20 lines x 4 cultural dimensions). The
+interaction-test file (fig3_pvalues_all_panels.csv) carries each test's exact
+uncorrected p (``p_value``) and its BH-adjusted p over all 80 tests
+(``q_value``); BH changes no estimate, only the threshold.
 """
 
 from pathlib import Path
@@ -11,27 +13,23 @@ import pandas as pd
 
 from libs.effects.contrasts import line_id
 from libs.utils.constants import ALPHA, PANEL_LABELS
-from libs.utils.stats import benjamini_hochberg, p_from_z
 
 STATUSES = ("significant", "lost after BH", "not significant")
-OUTPUT_COLUMNS = ["dimension", "line", "Predictor", "Contrast", "Estimate", "Robust SE",
-                  "z", "p", "p_bh", "status"]
 
 
 def bh_table(pvalues_file: str | Path, alpha: float = ALPHA) -> pd.DataFrame:
     """Uncorrected and BH-adjusted p-value of every Figure 3 line.
 
-    The file's ``p`` is rounded (e.g. "< .001"), so it is recomputed exactly
-    from ``z``. ``status``: "significant" after BH, "lost after BH" (only
-    uncorrected p < alpha), or "not significant".
+    ``p`` and ``p_bh`` are the file's exact ``p_value`` and ``q_value`` (its
+    ``p`` and ``p_BH`` are rounded for display, e.g. "< .001"); ``sig_raw`` /
+    ``sig_bh`` compare them with ``alpha``. ``status``: "significant" after BH,
+    "lost after BH" (only uncorrected p < alpha), or "not significant".
     """
     df = pd.read_csv(pvalues_file)
-    df["p"] = [p_from_z(z) for z in df["z"]]
+    df["p"], df["p_bh"] = df["p_value"], df["q_value"]
     df["dimension"] = df["panel"].map(PANEL_LABELS)
     df["line"] = [line_id(s, c) for s, c in zip(df["Predictor"], df["Contrast"])]
 
-    # BH within each dimension
-    df["p_bh"] = df.groupby("dimension")["p"].transform(benjamini_hochberg)
     df["sig_raw"] = df["p"] < alpha
     df["sig_bh"] = df["p_bh"] < alpha
     df["status"] = np.select([df.sig_bh, df.sig_raw], STATUSES[:2], STATUSES[2])

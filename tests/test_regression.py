@@ -34,7 +34,7 @@ def _latest_version(folder, stem):
 
 FIG2_VERSION = _latest_version(paths.AME_PLOTS_DIR, "ame_plot_overall")
 FIG3_VERSION = _latest_version(paths.PREDPROB_PLOTS_DIR, "pred_supergroups_RQ2-5")
-FIG3 = ["--version", FIG3_VERSION]   # as in run_all.sh: the script's defaults are the paper figure
+FIG3 = ["--version", FIG3_VERSION]   # as in run_all.sh; the paper figure adds --sd-range-style box
 
 
 def run(*args):
@@ -66,12 +66,13 @@ def test_figure2(tmp_path, args, suffix):
 
 
 @pytest.mark.parametrize("args, suffix", [
-    (["--no-show-sd-range"], ""),
+    ([], ""),                                         # no range
     (["--sd-range-style", "brackets"], "_sdbrackets"),
     (["--sd-range-style", "strip"], "_sdstrip"),
-    ([], "_sdbox"),                                   # the default: paper figure
+    (["--sd-range-style", "box"], "_sdbox"),          # paper figure
     (["--sd-range-style", "shade"], "_sdrange"),
-], ids=["plain", "sdbrackets", "sdstrip", "sdbox", "sdrange"])
+    (["--sd-range-style", "box", "--bh"], "_sdbox_bh"),  # paper figure, BH significance
+], ids=["plain", "sdbrackets", "sdstrip", "sdbox", "sdrange", "sdbox_bh"])
 def test_figure3(tmp_path, args, suffix):
     if FIG3_VERSION is None:
         pytest.skip("no pred_supergroups_RQ2-5_v<N>.pdf in plots/predprob_culture/")
@@ -135,13 +136,11 @@ def test_inference_validation(tmp_path):
                                            "country_precision_recall", "shares_reported_vs_inferred")])
 
 
-def test_multiple_testing_and_tables(tmp_path):
-    bh = tmp_path / paths.FIG3_PVALUES_BH_FILE.name
-    run("build_multiple_testing.py", "--out", bh, "--out-dir", tmp_path)
-    check(tmp_path, paths.MULTIPLE_TESTING_DIR, [bh.name])
+def test_pvalues_bh_and_tables(tmp_path):
+    run("plot_pvalues_bh.py", "--out-dir", tmp_path)
     check(tmp_path, paths.PREDPROB_PLOTS_DIR, ["fig3_pvalues_bh.pdf"])
 
-    run("build_predprob_tables.py", "--pvalues-file", bh, "--out-dir", tmp_path)
+    run("build_predprob_tables.py", "--out-dir", tmp_path)
     check(tmp_path, paths.PREDPROB_TABLES_DIR, sorted(p.name for p in tmp_path.glob("*.tex")))
 
 

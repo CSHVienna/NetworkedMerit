@@ -3,18 +3,22 @@
 
 Lines and confidence bands come from --values-file (estimate, conf.low,
 conf.high); a contrast is drawn opaque when its p-value in --pvalues-file is
-below --alpha and faded to --nonsignificant-alpha otherwise. Writes
-<out-dir>/pred_supergroups_RQ2-5[_v<version>][_sd<style>].<ext>; PNGs get a
-title, PDFs do not.
+below --alpha and faded to --nonsignificant-alpha otherwise. The p-value is
+uncorrected, or with --bh Benjamini-Hochberg-adjusted over all 80 tests (the
+file's q_value). Writes
+<out-dir>/pred_supergroups_RQ2-5[_v<version>][_sd<style>][_bh].<ext>; PNGs
+get a title, PDFs do not.
 
-The defaults draw the paper figure: all contrasts, both poles on the x-axes,
-random-choice line, culture strip, non-significant lines at opacity 0.1, and
-the respondent mean -/+ 1 SD as a box on the strip (file name ..._sdbox).
+The defaults draw all contrasts, both poles on the x-axes, random-choice
+line, culture strip and non-significant lines at opacity 0.1. The respondent
+mean -/+ 1 SD is marked only when --sd-range-style is given; the paper figure
+draws it as a box on the strip (--sd-range-style box, file name ..._sdbox).
 
 Examples (from the repository root):
-  python code/scripts/plot_AME_culture.py --version 20                        # paper figure (_sdbox)
-  python code/scripts/plot_AME_culture.py --version 20 --no-show-sd-range     # without the range
-  python code/scripts/plot_AME_culture.py --version 20 --sd-range-style strip # another range style
+  python code/scripts/plot_AME_culture.py --version 20 --sd-range-style box       # paper figure (_sdbox)
+  python code/scripts/plot_AME_culture.py --version 20 --sd-range-style box --bh  # BH significance (_sdbox_bh)
+  python code/scripts/plot_AME_culture.py --version 20                            # without the range
+  python code/scripts/plot_AME_culture.py --version 20 --sd-range-style strip     # another range style
 """
 
 import argparse
@@ -40,7 +44,7 @@ def parse_args():
                     help="p-value per panel and contrast (default: %(default)s)")
     ap.add_argument("--values-dir", type=Path, default=paths.PREDPROB_VALUES_DIR,
                     help="SI-table probabilities at the respondent mean -/+ 1 SD, whose index "
-                         "values --show-sd-range marks (default: %(default)s)")
+                         "values --sd-range-style marks (default: %(default)s)")
     add_figure_args(ap, paths.PREDPROB_PLOTS_DIR)
     ap.add_argument("--font-scale", type=float, default=1.0,
                     help="multiply the font sizes of the paper style by this factor (default: 1)")
@@ -53,20 +57,21 @@ def parse_args():
                     help="contrasts drawn: all (default), only where the signal is present "
                          "(positive) or only their counterparts (negative)")
     add_alpha_arg(ap)
+    ap.add_argument("--bh", action="store_true",
+                    help="significance after Benjamini-Hochberg instead of uncorrected p; "
+                         "adds _bh to the file name")
     ap.add_argument("--nonsignificant-alpha", type=float, default=0.1,
                     help="opacity of a non-significant line, band and ID (0 hides them; default: %(default)s)")
     ap.add_argument("--show-random", action=argparse.BooleanOptionalAction, default=True,
                     help="dashed reference line at y = 0.5 (random choice; default: on)")
     ap.add_argument("--show-culture-colors", action=argparse.BooleanOptionalAction, default=True,
                     help="color gradient of the dimension under each x-axis, as in the maps (default: on)")
-    ap.add_argument("--show-sd-range", action=argparse.BooleanOptionalAction, default=True,
-                    help="mark the respondent mean and +-1 SD of each index: the Low / Mean / "
-                         "High of the SI tables (--values-dir); default: on, --no-show-sd-range "
-                         "for the plain figure")
-    ap.add_argument("--sd-range-style", choices=X_REFERENCE_STYLES, default="box",
-                    help="how --show-sd-range is drawn: shade (band and lines), brackets, "
-                         "strip or box (default; both on the culture strip, need --show-culture-colors); "
-                         "adds _sdrange / _sdbrackets / _sdstrip / _sdbox to the file name")
+    ap.add_argument("--sd-range-style", choices=X_REFERENCE_STYLES, default=None,
+                    help="mark the respondent mean and +-1 SD of each index (the Low / Mean / "
+                         "High of the SI tables, --values-dir), drawn as: shade (band and lines), "
+                         "brackets, strip or box (the paper figure; both on the culture strip, "
+                         "need --show-culture-colors); adds _sdrange / _sdbrackets / _sdstrip / "
+                         "_sdbox to the file name. Default: not marked")
     ap.add_argument("--culture-strip-height", type=float, default=None,
                     help="strip height in points, as printed (default: 3.6 with strip/box, else 2.2)")
     return ap.parse_args()
@@ -75,11 +80,11 @@ def parse_args():
 def main():
     args = parse_args()
     set_paper_style()
-    df = load_fig3(args.values_file, args.pvalues_file, alpha=args.alpha)
+    df = load_fig3(args.values_file, args.pvalues_file, alpha=args.alpha, use_bh=args.bh)
 
     # respondent mean +- 1 SD per dimension
     x_reference = None
-    if args.show_sd_range:
+    if args.sd_range_style:
         x_reference = respondent_sd_range(args.values_dir)
         for name, ref in x_reference.items():
             print(f"{name}: -1 SD = {ref['low']:.2f}, M = {ref['mean']:.2f}, +1 SD = {ref['high']:.2f}")
@@ -92,9 +97,10 @@ def main():
 
     # PNGs get a title (above the top legend); PDFs (paper) do not
     title = fig.suptitle(TITLE, y=1.0, va="bottom", fontsize=fontsize("figure.titlesize", args.font_scale))
+    # one file per range style and significance test, so they can coexist
     stem = output_stem(args.out_dir, "pred_supergroups_RQ2-5", args.version)
-    if args.show_sd_range:   # one file per style, so they can coexist
-        stem = stem.with_name(stem.name + SD_RANGE_SUFFIX[args.sd_range_style])
+    suffix = (SD_RANGE_SUFFIX[args.sd_range_style] if args.sd_range_style else "") + ("_bh" if args.bh else "")
+    stem = stem.with_name(stem.name + suffix)
     for ext in args.ext:
         title.set_visible(ext == "png")
         for path in save_figure(fig, stem, [ext], close=False):

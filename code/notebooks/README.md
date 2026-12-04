@@ -10,6 +10,6 @@ saved by the scripts in `code/scripts/` (see the top-level README).
 | `2_target_demographics_validation` | Validation of the inferred demographics of the targeted authors, with the paper's paragraph |
 | `3_respondents_descriptives` | Participants: sample descriptives quoted in the paper |
 | `4_cultural_values_respondents` | Coverage of the cultural values in the analytical sample (SI table) |
-| `5_multiple_testing` | Benjamini–Hochberg correction of Figure 3 (`build_multiple_testing.py`) |
+| `5_multiple_testing` | Benjamini–Hochberg correction of Figure 3 (`plot_pvalues_bh.py`) |
 
 Quick experiments go in `_dev/` (local only, not in git).

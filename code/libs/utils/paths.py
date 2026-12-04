@@ -63,9 +63,6 @@ EMAILS_SUMMARY_DIR = PRE_DIR / "emails_summary"   # targeted authors, aggregated
 TARGETED_CACHE = EMAILS_SUMMARY_DIR / "targeted_distributions_cache.csv"
 
 # --- results/post/: written by run_all.sh --------------------------------------
-MULTIPLE_TESTING_DIR = POST_DIR / "multiple_testing"
-FIG3_PVALUES_BH_FILE = MULTIPLE_TESTING_DIR / "fig3_pvalues_all_panels_bh.csv"
-
 DESCRIPTIVES_DIR = POST_DIR / "descriptives"            # shares plotted in the SI
 INFERENCE_VALIDATION_DIR = POST_DIR / "inference_validation"
 

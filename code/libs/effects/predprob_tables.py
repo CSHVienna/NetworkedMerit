@@ -25,6 +25,7 @@ import pandas as pd
 from libs.effects import latex
 from libs.effects.contrasts import sort_contrasts
 from libs.effects.loaders import LEVELS, values_file
+from libs.effects.multiple_testing import bh_table
 from libs.utils.constants import ALPHA, CULTURAL_DIMENSIONS, SIGNAL_CONTRASTS, SIGNAL_GROUPS
 
 HEADER_DECIMALS = 2                       # decimals of the index values in headers
@@ -119,26 +120,27 @@ def read_values(values_dir: str | Path, key: str) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def significance_lookup(pvalues_bh_file: str | Path, column: str = "p",
-                        alpha: float = ALPHA) -> Callable[[str, str], bool]:
-    """``is_significant(key, contrast)`` from the BH p-value table
-    (`libs.effects.multiple_testing.bh_table`, as saved by build_multiple_testing.py).
+def significance_lookup(pvalues_file: str | Path, alpha: float = ALPHA,
+                        use_bh: bool = False) -> Callable[[str, str], bool]:
+    """``is_significant(key, contrast)``: whether the Figure 3 interaction test of
+    a contrast (``pvalues_file``, read by `bh_table`) has uncorrected p < ``alpha``,
+    or with ``use_bh`` BH-adjusted p < ``alpha``.
 
-    ``column`` is "p" (uncorrected, as in Figure 3) or "p_bh". Contrast labels
-    are unique within a dimension, so rows are matched on them.
+    Contrast labels are unique within a dimension, so tests are matched on
+    dimension key + contrast label.
     """
-    pvals = pd.read_csv(pvalues_bh_file)
-    key_of = {d.label: k for k, d in CULTURAL_DIMENSIONS.items()}
-    pvals["key"] = pvals["dimension"].map(key_of)
-    if pvals["key"].isna().any():
-        raise KeyError(set(pvals.loc[pvals["key"].isna(), "dimension"]))
-    p_of = pvals.set_index(["key", "Contrast"])[column]
+    tests = bh_table(pvalues_file, alpha)
+    key_of = {d.panel: k for k, d in CULTURAL_DIMENSIONS.items()}
+    unknown = set(tests["panel"]) - set(key_of)
+    if unknown:
+        raise KeyError(f"unknown panels {sorted(unknown)} in {pvalues_file}")
+    sig_of = dict(zip(zip(tests["panel"].map(key_of), tests["Contrast"]),
+                      tests["sig_bh" if use_bh else "sig_raw"]))
 
     def is_significant(key: str, contrast: str) -> bool:
-        p = p_of.get((key, contrast))
-        if p is None or pd.isna(p):
+        if (key, contrast) not in sig_of:
             raise KeyError(f"no p-value for {key} / {contrast}")
-        return p < alpha
+        return sig_of[(key, contrast)]
     return is_significant
 
 

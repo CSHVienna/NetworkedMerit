@@ -27,7 +27,11 @@ def fig2_table() -> pd.DataFrame:
 
 def fig3_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     """(values, p-values) in the layout of fig3_values_all_panels.csv and
-    fig3_pvalues_all_panels.csv; every other contrast is significant."""
+    fig3_pvalues_all_panels.csv; every other contrast is significant.
+
+    Half of the 80 tests have z = 3 (p = .0027) and half z = 0.5 (p = .617),
+    so BH over all 80 gives q = .0027 * 80 / 40 = .0054 and q = .617.
+    """
     values, pvalues = [], []
     xs = np.linspace(-2, 2, 5)
     for d in CULTURAL_DIMENSIONS.values():
@@ -41,10 +45,10 @@ def fig3_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
                             "conf.low": est - 0.03, "conf.high": est + 0.03},
                             facet_label=signal, contrast_label=contrast,
                             x_axis=f"{d.label} (z; higher = more)"))
-                    z = 3.0 if i % 2 == 0 else 0.5
+                    z, p, q = (3.0, 0.0027, 0.0054) if i % 2 == 0 else (0.5, 0.617, 0.617)
                     pvalues.append(dict(panel=d.panel, Predictor=SIGNAL_PREDICTORS[signal],
                                         Contrast=contrast, Estimate=0.1, **{"Robust SE": 0.1 / z},
-                                        z=z, p="< .001" if z > 2 else "0.617"))
+                                        z=z, p=f"{p:.3f}", p_value=p, q_value=q))
                     i += 1
     return pd.DataFrame(values), pd.DataFrame(pvalues)
 

@@ -28,6 +28,13 @@ def test_load_fig3(fig3_files):
     assert 0 < df["_significant"].mean() < 1
 
 
+def test_load_fig3_bh(fig3_files):
+    # alpha between the synthetic p (.0027) and its BH-adjusted q (.0054)
+    raw, bh = (loaders.load_fig3(fig3_files / "values.csv", fig3_files / "pvalues.csv",
+                                 alpha=0.005, use_bh=use_bh) for use_bh in (False, True))
+    assert raw["_significant"].any() and not bh["_significant"].any()
+
+
 def test_load_fig3_unknown_panel(fig3_files):
     values = pd.read_csv(fig3_files / "values.csv").assign(panel="z_unknown")
     values.to_csv(fig3_files / "values.csv", index=False)
@@ -78,13 +85,14 @@ def test_predprob_tables(fig3_files):
 
 
 def test_significance_lookup(fig3_files):
-    bh = multiple_testing.bh_table(fig3_files / "pvalues.csv")
-    bh[multiple_testing.OUTPUT_COLUMNS].to_csv(fig3_files / "bh.csv", index=False)
-    is_sig = pt.significance_lookup(fig3_files / "bh.csv")
+    is_sig = pt.significance_lookup(fig3_files / "pvalues.csv")
     assert is_sig("universalism", "Referred by someone trusted")
     assert not is_sig("universalism", "Not referred by someone trusted")
     with pytest.raises(KeyError):
         is_sig("universalism", "unknown contrast")
+    # alpha between the synthetic p (.0027) and its BH-adjusted q (.0054)
+    assert not pt.significance_lookup(fig3_files / "pvalues.csv", alpha=0.005, use_bh=True)(
+        "universalism", "Referred by someone trusted")
 
 
 def test_moderation_summary(fig3_files):

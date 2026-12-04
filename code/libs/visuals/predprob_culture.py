@@ -341,8 +341,13 @@ def _annotate_line_ids(ax, anchors, pos, fontsize, faded_alpha=0.4):
         ax.annotate(gid, xy=(x, y), xytext=(x_text, y_disp),
                     color=color, fontsize=fontsize, fontweight="bold", alpha=alpha,
                     va="center", ha=ha, annotation_clip=False,
+                    # attach at the label's inner side, mid-height: the default
+                    # (towards the label's centre, clipped by a padded box around it) lands
+                    # above or below the text for steep connectors, so they
+                    # seem to point at the neighbouring label
                     arrowprops=dict(arrowstyle="-", color=color, lw=0.3, alpha=0.7 * alpha,
-                                    shrinkA=0, shrinkB=0.7))
+                                    relpos=(0 if pos == "end" else 1, 0.5), patchA=None,
+                                    shrinkA=0.7, shrinkB=0.7))
 
 
 def _rendered_height_inches(fig, artist):
@@ -556,8 +561,9 @@ def figure3_xlabels(df, bipolar: bool) -> dict:
 
 
 def _check_options(values_to_show, x_reference, x_reference_style, culture_colors):
-    choices = {"values_to_show": (values_to_show, VALUES_TO_SHOW),
-               "sd_range_style": (x_reference_style, X_REFERENCE_STYLES)}
+    choices = {"values_to_show": (values_to_show, VALUES_TO_SHOW)}
+    if x_reference:     # the style is only used when the range is drawn
+        choices["sd_range_style"] = (x_reference_style, X_REFERENCE_STYLES)
     for name, (value, allowed) in choices.items():
         if value not in allowed:
             raise ValueError(f"{name} must be one of {allowed}, got {value!r}")
