@@ -574,8 +574,6 @@ def build_country_cluster_report_context(
         )
         return fig_bar, bar_metric_names, bar_metric_codes
 
-    index_codes_ordered = [c.replace("cluster_", "") for c in cluster_cols]
-
     # ── Build bar figures for each active mode ────────────────────────────
     _mode_info: dict[str, dict] = {}
     for _mk, _md in _active.items():
@@ -1056,7 +1054,7 @@ def build_country_cluster_report_context(
 
     return {
         "title": "Country clusters by metric",
-        "report_meta": f"Generated on {report_timestamp} by {author}",
+        "report_meta": f"Generated on {report_timestamp}" + (f" by {author}" if author else ""),
         "toc_html": TOC_HTML,
         "metrics_section_html": metrics_section_html,
         "data_mode_section_html": data_mode_section_html,

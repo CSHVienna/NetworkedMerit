@@ -63,8 +63,7 @@ class OpenAlex:
         try:
             with open(fn, 'w') as f:
                 json.dump(data, f)
-        except Exception as ex:
-            # print(f"Error (cache): {ex}")
+        except Exception:   # the cache is best effort
             pass
 
     @staticmethod
@@ -74,8 +73,7 @@ class OpenAlex:
             with open(fn, 'r') as f:
                 data = json.load(f)
                 return data
-        except Exception as ex:
-            # print(f"Error (load_from_cache): {ex}")
+        except Exception:   # missing or unreadable cache
             pass
 
         return None

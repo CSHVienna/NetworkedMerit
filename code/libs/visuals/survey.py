@@ -11,43 +11,42 @@ work for any data source. Residual answers ("Others", "Prefer not to answer",
 * `grouped_bars`  - one bar per answer and group (e.g. respondents vs targeted).
 * `mobility_bars` / `mobility_butterfly` - per country, respondents who left
   vs arrived (SD3 vs SD4), as vertical or back-to-back horizontal bars.
+
+Figures are drawn at their printed size (`libs.visuals.style.FIG_WIDTH`) with
+the fonts of `paper.mplstyle`.
 """
 
 from __future__ import annotations
 
 import textwrap
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap, to_hex, to_rgba
 
-from libs.survey.descriptives import RESIDUALS
+from libs.utils.constants import (COMPARE_COLOR, GRID_COLOR, INK_COLOR, MAIN_COLOR,
+                                  REFERENCE_COLOR, RESIDUAL_ALPHA, RESIDUAL_COLOR, RESIDUALS,
+                                  TEXT_COLOR)
+from libs.visuals.style import FIG_WIDTH, fontsize, style_axis
 
-MAIN_COLOR = "#4878a8"
-COMPARE_COLOR = "#d1854f"
-RESIDUAL_COLOR = "#e8e8e6"
-RESIDUAL_ALPHA = 0.45
-GRID_COLOR = "#dddddd"
-TEXT_COLOR = "#444444"
 # Negative pole -> neutral -> positive pole (CVD-checked for 5 levels).
 DIVERGING_COLORS = ("#5a3d1e", "#a86f2f", "#cfcfcf", "#6fbd5c", "#1f7a1f")
 # Non-answers: hatched on white, the same in every plot.
-HATCHES = {"No answer": "\\\\\\", "Do not know": "///"}
-HATCH_COLOR = "#8c8c8c"
+HATCHES = {"No answer": "\\\\\\\\\\\\", "Do not know": "//////"}   # dense enough at print size
+HATCH_COLOR = REFERENCE_COLOR
 # Mobility: arrived from abroad in the respondents blue, left country of birth
 # in an opaque tint of it (MAIN_COLOR mixed 50% with white).
 LEFT_COLOR, ARRIVED_COLOR = "#a4bcd4", MAIN_COLOR
 
 
-def _bar(draw, *args, answer, color, linewidth, face=None, **kwargs):
+def _bar(draw, *args, answer, color, linewidth, face=None, hatches=HATCHES, **kwargs):
     """``ax.bar`` / ``ax.barh`` (``draw``) for one answer.
 
-    Answers in `HATCHES` get their hatch on ``face`` (default white). The hatch
-    takes the edge color, so the white outline that separates bars is drawn
-    as a second, unfilled layer on top.
+    Answers in ``hatches`` get their hatch on ``face`` (default white). The
+    hatch takes the edge color, so the white outline that separates bars is
+    drawn as a second, unfilled layer on top.
     """
-    hatch = HATCHES.get(answer)
+    hatch = hatches.get(answer)
     if hatch is None:
         return draw(*args, color=color, edgecolor="white", linewidth=linewidth, **kwargs)
     kwargs.pop("alpha", None)                 # fading would also fade the hatch
@@ -71,19 +70,18 @@ def _wrap(labels, width: int) -> list[str]:
             for s in labels]
 
 
-def _style(ax, grid: str) -> None:
-    """Shared look: no top/right spines, light grid behind the bars."""
-    ax.spines[["top", "right"]].set_visible(False)
-    getattr(ax, f"{grid}axis").grid(True, color=GRID_COLOR, linewidth=0.8)
-    ax.set_axisbelow(True)
-
-
-def _category_ticks(ax, labels, wrap: int, rotate_above: int = 8) -> None:
-    """x tick labels: wrapped when few, rotated when many."""
+def _category_ticks(ax, labels, wrap: int, rotate_above: int = 8,
+                    rotated_fontsize: float | None = None) -> None:
+    """x tick labels: wrapped when few, rotated when many (smaller beyond 20,
+    unless ``rotated_fontsize`` is given). Beyond 40 numeric labels (e.g.
+    birth years) only multiples of 5 are written, plus the non-numeric ones."""
     ax.set_xticks(range(len(labels)))
+    numeric = [str(s).isdigit() for s in labels]
+    if len(labels) > 40 and sum(numeric) > len(labels) / 2:
+        labels = [s if not num or int(s) % 5 == 0 else "" for s, num in zip(labels, numeric)]
     if len(labels) > rotate_above:
-        ax.set_xticklabels(labels, rotation=45, ha="right",
-                           fontsize=8 if len(labels) > 20 else 9)
+        size = rotated_fontsize or fontsize("xtick.labelsize", 0.92 if len(labels) > 20 else 1)
+        ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=size)
     else:
         ax.set_xticklabels(_wrap(labels, wrap))
     ax.tick_params(axis="x", length=0)
@@ -112,12 +110,12 @@ def stacked_hbar(pct: pd.DataFrame, *, title: str | None = None,
     colors = dict(zip(main, _diverging(len(main))))
 
     single = len(pct) == 1
-    fig, ax = plt.subplots(figsize=(11, 1.4 if single else 0.45 * len(pct) + 1.6))
+    fig, ax = plt.subplots(figsize=(FIG_WIDTH["full"], 0.9 if single else 0.28 * len(pct) + 1.0))
     left = pd.Series(0.0, index=pct.index)
     for answer in pct.columns:
         _bar(ax.barh, range(len(pct)), pct[answer], left=left, height=0.72,
              answer=answer, color=colors.get(answer, RESIDUAL_COLOR),
-             linewidth=1.2, label=answer)
+             linewidth=0.6, label=answer)
         left += pct[answer]
 
     # a single-item question needs no item label: the title names it
@@ -128,7 +126,7 @@ def stacked_hbar(pct: pd.DataFrame, *, title: str | None = None,
     ax.set_xlim(0, 100)
     ax.set_xticks([0, 25, 50, 75, 100])
     ax.set_xticklabels([f"{t}%" for t in (0, 25, 50, 75, 100)])
-    _style(ax, "x")
+    style_axis(ax, "x")
     ax.spines["left"].set_visible(False)
     _title(ax, title, 80)
     fig.tight_layout()
@@ -153,17 +151,17 @@ def bars(pct: pd.Series, *, title: str | None = None, residuals=RESIDUALS,
                        else [MAIN_COLOR] * len(main)))
     colors = [palette.get(c, RESIDUAL_COLOR) for c in pct.index]
 
-    fig, ax = plt.subplots(figsize=(min(1.3 * n + 1.5, 16), 4.5))
+    fig, ax = plt.subplots(figsize=(min(0.55 * n + 1.2, FIG_WIDTH["full"]), 2.4))
     for x, (answer, v, color) in enumerate(zip(pct.index, pct, colors)):
-        _bar(ax.bar, x, v, answer=answer, color=color, width=0.72, linewidth=1.2)
+        _bar(ax.bar, x, v, answer=answer, color=color, width=0.72, linewidth=0.6)
     if n <= annotate_max:
         for x, v in enumerate(pct):
             ax.annotate(f"{v:.1f}%", (x, v), ha="center", va="bottom",
-                        fontsize=9 if n <= 10 else 7, color=TEXT_COLOR,
+                        fontsize=fontsize("xtick.labelsize", 0.85), color=TEXT_COLOR,
                         xytext=(0, 2), textcoords="offset points")
     _category_ticks(ax, list(pct.index), wrap)
     ax.set_ylabel(ylabel)
-    _style(ax, "y")
+    style_axis(ax, "y")
     _title(ax, title, 60)
     fig.tight_layout()
     return fig
@@ -172,35 +170,39 @@ def bars(pct: pd.Series, *, title: str | None = None, residuals=RESIDUALS,
 def grouped_bars(pct: pd.DataFrame, *, title: str | None = None,
                  residuals=RESIDUALS, colors=(MAIN_COLOR, COMPARE_COLOR),
                  ylabel: str = "Percentage", note: str | None = None,
-                 wrap: int = 14) -> plt.Figure:
+                 wrap: int = 14, hatches=HATCHES,
+                 rotated_fontsize: float | None = None) -> plt.Figure:
     """Side-by-side bars: rows of ``pct`` are answers, columns the groups
-    (column names become the legend). Residual answers are faded; ``note`` is
-    printed in a box at the top centre (e.g. a divergence measure).
+    (column names become the legend). Residual answers are faded (and hatched
+    when in ``hatches``); ``note`` is printed in a box at the top centre (e.g.
+    a divergence measure).
     """
     n, k = pct.shape
     width = 0.76 / k
-    fig, ax = plt.subplots(figsize=(min(1.6 * n + 2, 16), 4.8))
+    fig, ax = plt.subplots(figsize=(min(0.75 * n + 1.0, FIG_WIDTH["full"]), 2.6))
     alphas = [RESIDUAL_ALPHA if c in residuals else 1.0 for c in pct.index]
     for j, (group, color) in enumerate(zip(pct.columns, colors)):
         offset = (j - (k - 1) / 2) * width
         for x, (answer, v, alpha) in enumerate(zip(pct.index, pct[group], alphas)):
             # hatched non-answers keep their group's color (faded) underneath
             _bar(ax.bar, x + offset, v, answer=answer, color=color, alpha=alpha,
-                 width=width, linewidth=0.8, face=to_rgba(color, RESIDUAL_ALPHA))
+                 width=width, linewidth=0.4, face=to_rgba(color, RESIDUAL_ALPHA),
+                 hatches=hatches)
             if v > 0:
                 ax.annotate(f"{v:.1f}", (x + offset, v), ha="center", va="bottom",
-                            fontsize=7.5, color=TEXT_COLOR, xytext=(0, 2),
+                            fontsize=fontsize("xtick.labelsize", 0.8), color=TEXT_COLOR, xytext=(0, 1.5),
                             textcoords="offset points")
         ax.bar(0, 0, color=color, label=group)      # legend proxy (opaque)
-    _category_ticks(ax, list(pct.index), wrap)
+    _category_ticks(ax, list(pct.index), wrap, rotated_fontsize=rotated_fontsize)
     ax.set_ylabel(ylabel)
-    _style(ax, "y")
+    style_axis(ax, "y")
     _title(ax, title, 70)
-    ax.legend(frameon=False, loc="upper right")
+    # above the axes, so it never covers a tall bar
+    ax.legend(frameon=False, loc="lower right", bbox_to_anchor=(1, 1), ncol=len(pct.columns))
     if note:
         ax.text(0.5, 0.97, note, transform=ax.transAxes, ha="center", va="top",
-                fontsize=8.5, color="#333333",
-                bbox=dict(facecolor="white", alpha=0.85, edgecolor="#cccccc",
+                fontsize=fontsize("xtick.labelsize", 0.92), color=INK_COLOR,
+                bbox=dict(facecolor="white", alpha=0.85, edgecolor=GRID_COLOR,
                           boxstyle="round,pad=0.4"))
     fig.tight_layout()
     return fig
@@ -235,7 +237,7 @@ def _mobility_draw(draw, out, arr, left_color, right_color, **kwargs):
                                       (1, arr, right_color, "Arrived from abroad")):
         for i, v in enumerate(values):
             draw(i, side * v, color=color, edgecolor="white",
-                 linewidth=0.8, **kwargs)
+                 linewidth=0.4, **kwargs)
         draw(0, 0, color=color, label=name)     # legend proxy (opaque)
 
 
@@ -253,25 +255,26 @@ def mobility_bars(mob: pd.DataFrame, *, title: str | None = None,
     are ignored) are printed beside their diamond, with an arrow to it.
     """
     out, arr, net = (s[::-1] for s in _mobility_rows(mob, top, others))
-    fig, ax = plt.subplots(figsize=(min(0.45 * len(net) + 1.5, 16), 4.8))
+    fig, ax = plt.subplots(figsize=(min(0.27 * len(net) + 0.8, FIG_WIDTH["full"]), 2.8))
     _mobility_draw(ax.bar, out, arr, left_color, right_color, width=0.72)
-    ax.axhline(0, color=TEXT_COLOR, linewidth=0.8)
-    ax.plot(range(len(net)), net, "D", color=TEXT_COLOR, markersize=4.5,
-            markeredgecolor="white", markeredgewidth=0.8,
+    ax.axhline(0, color=TEXT_COLOR, linewidth=0.5)
+    ax.plot(range(len(net)), net, "D", color=TEXT_COLOR, markersize=3,
+            markeredgecolor="white", markeredgewidth=0.5,
             label="Net (arrived − left)")
     for i, (country, v) in enumerate(net.items()):
         if country in annotate:
             up = v >= 0   # positives up-right, negatives down-left: off the bars
-            ax.annotate(f"{v:+d}", (i, v), xytext=(12, 14) if up else (-12, -14),
+            ax.annotate(f"{v:+d}", (i, v), xytext=(8, 9) if up else (-8, -9),
                         textcoords="offset points", ha="left" if up else "right",
-                        va="bottom" if up else "top", fontsize=8, color=TEXT_COLOR,
+                        va="bottom" if up else "top", fontsize=fontsize("xtick.labelsize", 0.92),
+                        color=TEXT_COLOR,
                         bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none"),
                         arrowprops=dict(arrowstyle="-", color=TEXT_COLOR,
-                                        linewidth=0.6, shrinkB=3))
+                                        linewidth=0.4, shrinkB=2))
     ax.yaxis.set_major_formatter(lambda v, _: f"{abs(v):.0f}")
     ax.set_ylabel("Respondents")
     _category_ticks(ax, list(net.index), wrap)
-    _style(ax, "y")
+    style_axis(ax, "y")
     ax.spines["bottom"].set_visible(False)
     _title(ax, title, 70)
     ax.legend(frameon=False, loc="upper right")
@@ -297,40 +300,29 @@ def mobility_butterfly(mob: pd.DataFrame, *, title: str | None = None,
     """
     out, arr, net = _mobility_rows(mob, top, others)  # barh: row 0 at the bottom
     y = range(len(net))
-    fig, ax = plt.subplots(figsize=(8, 0.3 * len(net) + 1.4))
+    fig, ax = plt.subplots(figsize=(FIG_WIDTH["double"], 0.19 * len(net) + 0.9))
     _mobility_draw(ax.barh, out, arr, left_color, right_color, height=0.72)
-    ax.axvline(0, color=TEXT_COLOR, linewidth=0.8)
+    ax.axvline(0, color=TEXT_COLOR, linewidth=0.5)
 
     lim = max(out.max(), arr.max()) * 1.05
     ax.set_xlim(-lim, lim)
     ax.xaxis.set_major_formatter(lambda v, _: f"{abs(v):.0f}")
     ax.set_xlabel("Respondents")
     ax.set_yticks(y)
-    ax.set_yticklabels(net.index, fontsize=8.5)
+    ax.set_yticklabels(net.index)
     ax.tick_params(axis="y", length=0)
     # net balance in a column just outside the axes
     for i, v in enumerate(net):
         ax.annotate(f"{v:+d}", (1, i), xycoords=("axes fraction", "data"),
-                    xytext=(6, 0), textcoords="offset points", ha="left",
-                    va="center", fontsize=8, color=TEXT_COLOR)
-    ax.annotate("net", (1, 1), xycoords="axes fraction", xytext=(6, 2),
+                    xytext=(4, 0), textcoords="offset points", ha="left",
+                    va="center", fontsize=fontsize("xtick.labelsize", 0.92), color=TEXT_COLOR)
+    ax.annotate("net", (1, 1), xycoords="axes fraction", xytext=(4, 1.5),
                 textcoords="offset points", ha="left", va="bottom",
-                fontsize=8, color=TEXT_COLOR)
-    _style(ax, "x")
+                fontsize=fontsize("xtick.labelsize", 0.92), color=TEXT_COLOR)
+    style_axis(ax, "x")
     ax.spines["left"].set_visible(False)
     _title(ax, title, 70)
     fig.tight_layout()
     fig.legend(*ax.get_legend_handles_labels(), loc="upper center",
                bbox_to_anchor=(0.5, 0), ncol=2, frameon=False)
     return fig
-
-
-def save(fig: plt.Figure, stem: str | Path, exts=("pdf",), dpi: int = 300) -> list[Path]:
-    """Save ``fig`` as ``<stem>.<ext>`` for every extension and close it."""
-    stem = Path(stem)
-    stem.parent.mkdir(parents=True, exist_ok=True)
-    paths = [stem.with_name(f"{stem.name}.{ext.lstrip('.')}") for ext in exts]
-    for path in paths:
-        fig.savefig(path, dpi=dpi, bbox_inches="tight")
-    plt.close(fig)
-    return paths

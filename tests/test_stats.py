@@ -1,0 +1,52 @@
+"""libs.utils.stats"""
+
+import math
+
+import pandas as pd
+import pytest
+
+from libs.utils import stats
+
+
+def test_weighted_quantile():
+    counts = pd.Series([1, 2, 1], index=[20, 30, 40])
+    assert stats.weighted_quantile(counts, 0.5) == 30
+    assert stats.weighted_quantile(counts, 0.0) == 20
+    assert stats.weighted_quantile(counts, 1.0) == 40
+
+
+def test_wilson_ci():
+    lo, hi = stats.wilson_ci(8, 10)
+    assert lo < 0.8 < hi
+    assert (lo, hi) == pytest.approx((0.4902, 0.9433), abs=1e-4)
+    assert all(math.isnan(v) for v in stats.wilson_ci(0, 0))
+
+
+def test_cohen_kappa():
+    perfect = pd.DataFrame([[5, 0], [0, 5]], index=["a", "b"], columns=["a", "b"])
+    assert stats.cohen_kappa(perfect) == pytest.approx(1.0)
+    chance = pd.DataFrame([[25, 25], [25, 25]], index=["a", "b"], columns=["a", "b"])
+    assert stats.cohen_kappa(chance) == pytest.approx(0.0)
+
+
+def test_divergence():
+    p = pd.Series([1.0, 0.0], index=["a", "b"])
+    q = pd.Series([0.0, 1.0], index=["a", "b"])
+    assert stats.divergence(p, q) == pytest.approx((1.0, 1.0))
+    assert stats.divergence(p, p) == pytest.approx((0.0, 0.0))
+
+
+def test_classification_metrics():
+    truth = pd.Series(["a", "a", "b", "b"])
+    pred = pd.Series(["a", "b", "b", "b"])
+    m = stats.classification_metrics(truth, pred).set_index("class")
+    assert m.at["a", "precision"] == 1.0 and m.at["a", "recall"] == 0.5
+    assert m.at["b", "precision"] == pytest.approx(2 / 3) and m.at["b", "recall"] == 1.0
+    assert m.at["accuracy", "f1"] == 0.75
+    assert list(m.index[-3:]) == ["macro avg", "weighted avg", "accuracy"]
+
+
+def test_shannon_index():
+    assert stats.shannon_index(["a", "a"]) == 0.0
+    assert stats.shannon_index(["a", "b"]) == pytest.approx(1.0)
+    assert stats.shannon_index(["a", "b"], norm=False) == pytest.approx(math.log(2))

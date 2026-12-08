@@ -13,7 +13,7 @@ Two aggregated inputs (no individual responses are needed):
 * **Targeted distributions** (`TARGETED_CACHE`): value counts of
   ``inferred_gender``, ``country`` and ``inferred_race`` over every targeted
   corresponding author, built from the email-metadata tarball by
-  `build_targeted_cache`.
+  `build_targeted_cache` (`code/scripts/build_targeted_cache.py`, run once before run_all.sh).
 
 Survey answers and targeted values live in different category spaces;
 `harmonize_targeted` maps targeted values onto the survey labels
@@ -32,42 +32,18 @@ import numpy as np
 import pandas as pd
 
 from libs.country import short_name
-
-ROOT = Path(__file__).resolve().parents[3]
-SURVEY_DIR = ROOT / "data" / "survey"
-TABLES_DIR = ROOT / "results" / "tables"
-SI_FREQUENCIES = (TABLES_DIR / "respondents_metadata_aggregated"
-                  / "SI_counts_descriptives_N5883.csv")
-TARGETED_METADATA = (SURVEY_DIR / "target"
-                     / "emails_corresponding_authors_metadata_nonpublic.csv.tar.gz")
-TARGETED_CACHE = TABLES_DIR / "emails_summary" / "targeted_distributions_cache.csv"
-DESCRIPTIVES_TABLES = TABLES_DIR / "descriptives"
-LABELS_DIR = SURVEY_DIR / "labels"
-
-UNANSWERED = "No answer"   # SI row: respondents with no recorded answer
-SKIPPED_CODE = "-99"       # Qualtrics: item seen but not answered
-OTHERS = "Others"          # bucket for categories cut by `collapse_tail`
-
-# Non-substantive answers: plotted last and in grey / faded.
-RESIDUALS = frozenset({
-    "Do not know", "No answer", "Prefer not to disclose", "Prefer not to answer",
-    "Other", OTHERS, "Multiple", "Unknown",
-})
+from libs.survey.questions import Question, skipped_label_default
+from libs.utils.constants import (GENDER_MAP, OTHERS, RACE_MAP, RESIDUALS, SKIPPED_CODE,
+                                  UNANSWERED)
+from libs.utils.paths import LABELS_DIR, SI_FREQUENCIES, TARGETED_CACHE, TARGETED_METADATA
+from libs.utils.stats import divergence
 
 # Five-point impact scale (SA1, SA3), negative -> positive.
 LIKERT_IMPACT = (
     "Very negative impact", "Somewhat negative impact", "Neutral impact",
     "Somewhat positive impact", "Very positive impact",
 )
-
 TARGET_ATTRIBUTES = ("inferred_gender", "country", "inferred_race")
-
-# Inferred (targeted) values -> survey labels. Unmapped values are dropped.
-GENDER_MAP = {"male": "Male", "mostly_male": "Male",
-              "female": "Female", "mostly_female": "Female",
-              "andy": "Unknown", "unknown": "Unknown"}
-RACE_MAP = {"white": "White/Caucasian", "api": "Asian", "black": "Black",
-            "hispanic": "Hispanic/Latino"}
 
 # ---------------------------------------------------------------------------
 # SI frequencies
@@ -246,8 +222,10 @@ def label_order(question: str, labels_dir: str | Path = LABELS_DIR) -> list[str]
 
 
 def skipped_label(question: str, labels_dir: str | Path = LABELS_DIR,
-                  default: str = "No answer") -> str:
-    """Label of the ``-99`` code for a question (from its labels file, if any)."""
+                  default: str | None = None) -> str:
+    """Label of the ``-99`` code for a question: from its labels file, else
+    ``default`` (by default "Do not know" for SA, "No answer" for SD questions)."""
+    default = default or skipped_label_default(question)
     path = Path(labels_dir) / f"{question}.json"
     if path.is_file():
         with open(path) as f:
@@ -317,22 +295,6 @@ def collapse_tail(pct: pd.DataFrame, coverage: float, *,
     return pd.concat([main.drop(tail), others, pct[residual]])
 
 
-def divergence(p: pd.Series, q: pd.Series) -> tuple[float, float]:
-    """Jensen–Shannon divergence (bits; 0 identical, 1 disjoint) and total
-    variation distance between two distributions over the same categories.
-
-    Plain KL is unusable here: some categories exist on one side only.
-    """
-    p, q = p / p.sum(), q / q.sum()
-    m = (p + q) / 2
-
-    def kl(a, b):
-        mask = a > 0
-        return float((a[mask] * np.log2(a[mask] / b[mask])).sum())
-
-    return 0.5 * kl(p, m) + 0.5 * kl(q, m), 0.5 * float((p - q).abs().sum())
-
-
 # ---------------------------------------------------------------------------
 # Targeted population
 # ---------------------------------------------------------------------------
@@ -386,8 +348,140 @@ def harmonize_targeted(counts: pd.Series, attribute: str) -> pd.Series:
     return counts.groupby(keys).sum()
 
 
+def targeted_counts(attribute: str, path: str | Path = TARGETED_CACHE) -> pd.Series:
+    """Counts of one targeted attribute in survey categories (`load_targeted`,
+    then `harmonize_targeted`)."""
+    return harmonize_targeted(load_targeted(attribute, path), attribute)
+
+
+def respondent_answers(freq: pd.DataFrame, question: str) -> tuple[pd.Series | None, str]:
+    """(counts per answer, unanswered included; "") of one question, or
+    (None, why not) when the SI table has no usable version of it: the
+    question is missing, or its multi-select counts fail `check_multi_select`."""
+    if question not in available_questions(freq):
+        return None, f"{question}: not in the SI table yet"
+    counts = question_counts(freq, question, keep_unanswered=True).iloc[0]
+    if is_multi_select(freq, question):
+        try:
+            check_multi_select(counts, n_respondents(freq))
+        except ValueError as err:
+            return None, f"{question}: {err}"
+    return counts, ""
+
+
 def short_country_names(counts: pd.Series, residuals=RESIDUALS) -> pd.Series:
     """Relabel country answers with their short names (`libs.country.short_name`,
     e.g. "United States of America" -> "United States") and sum duplicates."""
     keys = [c if c in residuals else short_name(str(c)) for c in counts.index]
     return counts.groupby(keys, sort=False).sum()
+
+
+# ---------------------------------------------------------------------------
+# Shares plotted in the SI figures (plot_survey_descriptives.py)
+# ---------------------------------------------------------------------------
+def answer_order(question: str, spec: Question):
+    """Order of the answers of a question (see `Question.order`)."""
+    if spec.order == "labels":
+        return label_order(question)
+    if spec.order == "likert":
+        return LIKERT_IMPACT
+    return spec.order
+
+
+def answer_counts(freq: pd.DataFrame, question: str, keep_unanswered: bool = False) -> pd.DataFrame:
+    """Items x answers counts, with "-99" relabelled (`skipped_label`)."""
+    return question_counts(freq, question, code_labels={SKIPPED_CODE: skipped_label(question)},
+                           keep_unanswered=keep_unanswered)
+
+
+def single_item_answers(freq: pd.DataFrame, question: str, spec: Question,
+                        keep_unanswered: bool = False) -> tuple[pd.Series, int, bool]:
+    """Counts of a single-item question, their denominator and the multi-select flag.
+
+    Multi-select shares are over all respondents (they may add up to >100%).
+    """
+    counts = answer_counts(freq, question, keep_unanswered).iloc[0]
+    if spec.countries:
+        counts = short_country_names(counts)
+    multi = is_multi_select(freq, question)
+    base = n_respondents(freq, question) if multi else int(counts.sum())
+    if multi:
+        check_multi_select(counts, base)
+    return counts, base, multi
+
+
+def item_shares(freq: pd.DataFrame, question: str, spec: Question,
+                keep_unanswered: bool = False) -> tuple[pd.DataFrame, str]:
+    """% of each answer per item (rows: items), and the sample size as text."""
+    counts = order_answers(answer_counts(freq, question, keep_unanswered).T,
+                           answer_order(question, spec)).T
+    pct = counts.div(counts.sum(axis=1), axis=0) * 100
+    return pct, f"n = {int(counts.sum(axis=1).max())} per item (max)"
+
+
+def answer_shares(freq: pd.DataFrame, question: str, spec: Question,
+                  keep_unanswered: bool = False) -> tuple[pd.Series, str]:
+    """% of each answer of a single-item question (long tail collapsed), and n."""
+    counts, base, _ = single_item_answers(freq, question, spec, keep_unanswered)
+    pct = shares(order_answers(counts, answer_order(question, spec)), base)
+    if spec.top_coverage:
+        pct = collapse_tail(pct.to_frame("pct"), spec.top_coverage)["pct"]
+    return pct, f"n = {base}"
+
+
+def respondents_vs_targeted(freq: pd.DataFrame, question: str, spec: Question,
+                            keep_unanswered: bool = False,
+                            targeted_cache: str | Path = TARGETED_CACHE
+                            ) -> tuple[pd.DataFrame, str, str]:
+    """% per answer of respondents and of targeted authors (one column each),
+    the divergence between them as text, and the sizes as text."""
+    respondents, base, multi = single_item_answers(freq, question, spec, keep_unanswered)
+    targeted = targeted_counts(spec.target, targeted_cache)
+    n_targeted = int(targeted.sum())
+    groups = {f"Respondents (N={base:,})": shares(respondents, base),
+              f"Targeted authors (N={n_targeted:,})": shares(targeted)}
+    pct = order_answers(pd.DataFrame(groups).fillna(0), answer_order(question, spec))
+    if spec.top_coverage:
+        pct = collapse_tail(pct, spec.top_coverage)
+
+    # multi-select shares are not a distribution: the divergence compares selections
+    jsd, tvd = divergence(*(pct[c] for c in pct.columns))
+    note = f"Jensen–Shannon divergence {jsd:.3f} bits · total variation {tvd:.3f}"
+    if multi:
+        note += " (over selections)"
+    return pct, note, f"{base:,} respondents vs {n_targeted:,} targeted"
+
+
+def load_mobility(path: str | Path) -> pd.DataFrame:
+    """Per-country mobility table (born_n, resident_n, left_country_of_birth,
+    arrived_from_abroad, net) under short country names, variants merged."""
+    mob = pd.read_csv(path)
+    mob["country"] = mob["country"].map(short_name)
+    return mob.groupby("country", as_index=False, sort=False).sum()
+
+
+# ---------------------------------------------------------------------------
+# Numbers quoted in the paper (code/notebooks/3_respondents_descriptives.ipynb)
+# ---------------------------------------------------------------------------
+def age_counts(birth_years: pd.Series, survey_year: int) -> pd.Series:
+    """Respondents per age (index sorted), from counts per birth year; non-year
+    answers ("-99", ...) are dropped."""
+    years = birth_years[birth_years.index.astype(str).str.fullmatch(r"\d{4}")]
+    return pd.Series(years.to_numpy(), index=survey_year - years.index.astype(int)).sort_index()
+
+
+def impact_shares(freq: pd.DataFrame, question: str) -> pd.DataFrame:
+    """Per item, % of all respondents answering positive / neutral / negative
+    (very + somewhat), "do not know" and "no answer", plus n."""
+    c = question_counts(freq, question, code_labels={SKIPPED_CODE: "Do not know"},
+                        keep_unanswered=True)
+    c = order_answers(c.T, LIKERT_IMPACT).T   # standard labels ("Neutral Impact" -> "Neutral impact")
+    base = c.sum(axis=1)
+    table = pd.DataFrame({
+        "positive": c.filter(like="positive").sum(axis=1),
+        "neutral": c["Neutral impact"],
+        "negative": c.filter(like="negative").sum(axis=1),
+        "do not know": c.get("Do not know", 0),
+        "no answer": c.get(UNANSWERED, 0),
+    }).div(base, axis=0).mul(100).round(1)
+    return table.assign(n=base)

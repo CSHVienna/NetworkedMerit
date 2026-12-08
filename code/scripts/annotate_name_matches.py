@@ -39,17 +39,20 @@ Example (from the repository root):
   python code/scripts/annotate_name_matches.py --seed 42 --size 100
 """
 
-import argparse
 import os
 import shutil
 import sys
 import textwrap
 from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
 
-from batch_compare_reported_vs_inferred_demographics import (
-    MATCH_DIR, MATCH_FILE, NO_ANSWER, share_correct)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # <root>/code
+from libs.survey.annotation import annotation_path, draw_sample  # noqa: E402
+from libs.survey.demographics import NO_ANSWER, share_correct  # noqa: E402
+from libs.utils import paths  # noqa: E402
+from libs.utils.cli import check_dirs, make_parser  # noqa: E402
 
 LABELS = {"c": "correct", "i": "incorrect", "u": "unsure"}
 
@@ -136,6 +139,7 @@ def summarize(m):
 # Sample / annotation file
 # ---------------------------------------------------------------------------
 def load_or_draw_sample(path, match, seed, size):
+    """The annotation file at ``path`` (resumed), or a new sample saved there."""
     if os.path.isfile(path):
         ann = pd.read_csv(path, dtype={"label": str, "note": str,
                                        "matched_candidates": str})
@@ -149,33 +153,18 @@ def load_or_draw_sample(path, match, seed, size):
         print(f"Loaded existing sample ({len(ann)} responses, "
               f"{ann['label'].notna().sum()} labeled) from {path}")
         return ann
-    pool = pd.Series(sorted(match["response_id"].unique()))
-    if size > len(pool):
-        sys.exit(f"--size {size} exceeds the {len(pool)} matched responses")
-    sample = pool.sample(n=size, random_state=seed).tolist()
-    grouped = match.groupby("response_id")
-    ann = pd.DataFrame({
-        "order": range(1, size + 1),
-        "seed": seed,
-        "response_id": sample,
-        "survey_name": [grouped.get_group(r)["survey_name"].iloc[0]
-                        for r in sample],
-        "n_candidates": [len(grouped.get_group(r)) for r in sample],
-        "em_emails": ["; ".join(grouped.get_group(r)["em_email"].dropna().unique())
-                      for r in sample],
-        "label": pd.NA,
-        "matched_candidates": pd.NA,
-        "saw_demographics": pd.NA,
-        "note": pd.NA,
-        "annotated_at": pd.NA,
-    })
+    try:
+        ann = draw_sample(match, seed, size)
+    except ValueError as err:
+        sys.exit(str(err))
     save(ann, path)
     print(f"Drew a new sample of {size} responses (seed {seed}) -> {path}")
     return ann
 
 
 def save(ann, path):
-    tmp = path + ".tmp"
+    """Write atomically, so an interrupted save never truncates the labels."""
+    tmp = str(path) + ".tmp"
     ann.to_csv(tmp, index=False)
     os.replace(tmp, path)
 
@@ -282,39 +271,31 @@ def annotate(ann, path, match, max_chars, clear, always_demo):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = make_parser(__doc__)
     ap.add_argument("--seed", required=True, type=int,
-                    help="Random seed for drawing the sample")
+                    help="random seed for drawing the sample")
     ap.add_argument("--size", required=True, type=int,
-                    help="Number of matched responses to sample")
-    ap.add_argument("--match-file", default=os.path.join(MATCH_DIR, MATCH_FILE),
-                    help="Response <-> email-metadata match parquet, built by "
-                         "the comparison script. Default: %(default)s")
-    ap.add_argument("--out-dir", default=MATCH_DIR,
-                    help="Directory for <match stem>_annotation_size<size>.csv "
-                         "(created if missing; it holds names and emails, so "
-                         "keep it out of results/). Default: %(default)s")
+                    help="number of matched responses to sample")
+    ap.add_argument("--match-file", type=Path, default=paths.NAME_MATCH_FILE,
+                    help="response <-> email-metadata match parquet, built by the "
+                         "comparison script (default: %(default)s)")
+    ap.add_argument("--out-dir", type=Path, default=paths.RESPONDENTS_METADATA_DIR,
+                    help="folder for <match stem>_annotation_size<size>.csv; it holds "
+                         "names and emails, so keep it out of results/ (default: %(default)s)")
     ap.add_argument("--max-chars", default=300, type=int,
-                    help="Truncate long fields (topics, organizations) to this "
-                         "many characters. Default: %(default)s")
+                    help="truncate long fields (topics, organizations) to this many characters")
     ap.add_argument("--show-demographics", action="store_true",
-                    help="Always show the SD1/SD4/SD7 answers and the inferred "
-                         "gender, race and ethnicity (otherwise press [d] per "
-                         "response). Labels are then recorded with "
-                         "saw_demographics=True")
+                    help="always show the SD1/SD4/SD7 answers and the inferred gender, race "
+                         "and ethnicity (otherwise press [d] per response); labels are then "
+                         "recorded with saw_demographics=True")
     ap.add_argument("--no-clear", action="store_true",
-                    help="Do not clear the screen between responses")
+                    help="do not clear the screen between responses")
     ap.add_argument("--summary-only", action="store_true",
-                    help="Print the match-file summary (and the labels so far, "
-                         "if the annotation file exists) and exit")
+                    help="print the match-file summary (and the labels so far) and exit")
     args = ap.parse_args()
-    if os.path.exists(args.out_dir) and not os.path.isdir(args.out_dir):
-        ap.error(f"--out-dir must be a directory, got existing file: {args.out_dir}")
-    if os.path.splitext(args.out_dir)[1]:
-        ap.error(f"--out-dir must be a directory, not a file name: {args.out_dir}")
+    check_dirs(ap, args, "out_dir")
 
-    if not os.path.isfile(args.match_file):
+    if not args.match_file.is_file():
         sys.exit(f"{args.match_file} not found. Run "
                  "batch_compare_reported_vs_inferred_demographics.py once to "
                  "build it.")
@@ -324,13 +305,12 @@ def main():
                  "batch_compare_reported_vs_inferred_demographics.py once.")
     summarize(match)
 
-    stem = os.path.splitext(os.path.basename(args.match_file))[0]
-    path = os.path.join(args.out_dir, f"{stem}_annotation_size{args.size}.csv")
+    path = annotation_path(args.match_file, args.out_dir, args.size)
     if args.summary_only:
-        if os.path.isfile(path):
+        if path.is_file():
             tally(pd.read_csv(path, dtype={"label": str}))
         return
-    os.makedirs(args.out_dir, exist_ok=True)
+    args.out_dir.mkdir(parents=True, exist_ok=True)
     ann = load_or_draw_sample(path, match, args.seed, args.size)
     input("\nPress Enter to start annotating ...")
     try:

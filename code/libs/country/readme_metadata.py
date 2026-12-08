@@ -12,8 +12,9 @@ from typing import Any
 
 from libs.country.config import COUNTRY_INDICES, SIMILARITY_MATRICES
 
-# Default path to README (relative to project root)
-DEFAULT_README_PATH = Path(__file__).resolve().parents[3] / "data" / "external" / "country_indices" / "README.md"
+from libs.utils.paths import COUNTRY_INDICES_SOURCES
+
+DEFAULT_README_PATH = COUNTRY_INDICES_SOURCES / "README.md"
 
 # Map index_code (cluster column without "cluster_") to exact README ## section title
 INDEX_CODE_TO_README_SECTION: dict[str, str] = {
@@ -214,14 +215,11 @@ def parse_readme(readme_path: Path | None = None) -> dict[str, dict[str, Any]]:
     text = path.read_text(encoding="utf-8")
     sections: dict[str, dict[str, Any]] = {}
     current_section: str | None = None
-    in_table = False
-    table_key: str | None = None
 
     for line in text.splitlines():
         stripped = line.strip()
         # New ## section
         if stripped.startswith("## ") and not stripped.startswith("###"):
-            in_table = False
             current_section = stripped[3:].strip()  # drop "## "
             sections[current_section] = {
                 "author": "",
@@ -246,9 +244,6 @@ def parse_readme(readme_path: Path | None = None) -> dict[str, dict[str, Any]]:
                     sections[current_section]["period"] = value
                 elif key == "download date":
                     sections[current_section]["download_date"] = value
-        # End of section (horizontal rule)
-        if stripped == "---":
-            in_table = False
     return sections
 
 

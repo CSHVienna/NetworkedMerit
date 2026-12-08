@@ -237,3 +237,5 @@ code/scripts/logs/*
 # Project-spectific: sensitive info
 config.conf
 requirements-lock.txt
+data
+results

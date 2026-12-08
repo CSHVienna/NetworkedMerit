@@ -17,8 +17,8 @@ import pandas as pd
 from sklearn.cluster import AgglomerativeClustering, KMeans
 from sklearn.preprocessing import StandardScaler
 
+from .loaders.base import excel_engine
 from .normalize import resolve
-from .schema import STANDARD_COLUMNS
 
 
 def _ensure_df(data: str | Path | pd.DataFrame) -> pd.DataFrame:
@@ -201,13 +201,6 @@ def _load_country_matrix(
     return info, matrix
 
 
-def _excel_engine(path: Path) -> str:
-    """Use xlrd for .xls, openpyxl for .xlsx."""
-    if path.suffix.lower() == ".xls":
-        return "xlrd"
-    return "openpyxl"
-
-
 def _load_country_membership_table(
     data: str | Path | pd.DataFrame | None,
     *,
@@ -269,7 +262,7 @@ def _load_country_membership_table(
         if suffix == ".csv":
             df = pd.read_csv(path, sep=csv_sep)
         elif suffix in (".xls", ".xlsx"):
-            engine = _excel_engine(path)
+            engine = excel_engine(path)
             df = pd.read_excel(path, engine=engine)
         else:
             raise ValueError(f"Unsupported table file type: {suffix!r} (expected .csv, .xls, or .xlsx).")
@@ -714,37 +707,6 @@ def cluster_countries_from_membership_table(
     return _load_country_membership_table(data, config=config)
 
 
-def cluster_countries(
-    data: str | Path | pd.DataFrame,
-    metric: str,
-    n_clusters: int = 5,
-    *,
-    countries_only: bool = True,
-    all_years_strategy: Literal["latest", "vector", "per_year"] | None = None,
-    scale: bool = True,
-    missing: Literal["drop", "fill"] = "drop",
-    random_state: int | None = None,
-) -> pd.DataFrame:
-    """
-    One-shot: load data, cluster by metric, return labels DataFrame.
-
-    For all_years data you can set all_years_strategy:
-    - "latest": one value per country (each country's latest year); no same-year requirement.
-    - "vector": one clustering on (country × year) vectors.
-    - "per_year": one clustering per year.
-    """
-    c = CountryClusterer(
-        data=data,
-        metric=metric,
-        countries_only=countries_only,
-        all_years_strategy=all_years_strategy,
-        missing=missing,
-        random_state=random_state,
-    )
-    c.fit(n_clusters=n_clusters, scale=scale, all_years_strategy=all_years_strategy)
-    return c.get_labels()
-
-
 def cluster_all_indices(
     df_latest: pd.DataFrame,
     index_codes: list[str] | None = None,
@@ -753,6 +715,7 @@ def cluster_all_indices(
     include_similarity_matrices: bool = True,
     include_membership_vectors: bool = True,
     countries_only: bool = True,
+    random_state: int | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Cluster countries across all index types and return the combined results.
@@ -771,6 +734,8 @@ def cluster_all_indices(
     include_similarity_matrices : run strategy 2 (distance matrices from config).
     include_membership_vectors : run strategy 3 (membership tables from config).
     countries_only : if True, restrict to rows with is_country == True.
+    random_state : seed of the KMeans initialization (strategy 1); None gives
+        different clusters on every run.
 
     Returns
     -------
@@ -802,7 +767,8 @@ def cluster_all_indices(
     print(f"Clustering {len(index_codes)} indices ...")
     for ic in index_codes:
         col = f"cluster_{ic}"
-        c = CountryClusterer(df_latest, metric=ic, all_years_strategy="latest")
+        c = CountryClusterer(df_latest, metric=ic, all_years_strategy="latest",
+                             random_state=random_state)
         c.fit(n_clusters=n_clusters)
         labels = c.get_labels()
 

@@ -6,10 +6,12 @@ from pathlib import Path
 import pandas as pd
 import plotly.graph_objects as go
 
+from libs.utils.constants import CULTURE_HIGH_COLOR as HIGH_COLOR
+from libs.utils.constants import CULTURE_LOW_COLOR as LOW_COLOR
+from libs.utils.constants import CULTURE_PALETTE, MISSING_COLOR
+
 # Brown (low) → neutral → purple (high)
-DIVERGING_PALETTE = ["#9D7116", "#E6CF8F", "#E8E7E2", "#C5B7D8", "#523381"]
-LOW_COLOR, HIGH_COLOR = "#7A5712", "#523381"
-MISSING_COLOR = "#DCDCDC"
+DIVERGING_PALETTE = list(CULTURE_PALETTE)
 FONT = dict(family="Helvetica, Arial, sans-serif", color="#333")
 
 
@@ -132,15 +134,17 @@ def _label_width(names: pd.Series, label_size: float, W: float, label_chars: int
 
 def _add_ranked_bars(fig, df, value_col, name_col, colorscale, vmin, vmax, *,
                      y_dom, x_doms, label_size, tick_size, width_px, xlim=None, guides=True,
-                     trim=False, values=False, value_fmt=".2f") -> tuple:
-    """Add df sorted high→low as horizontal bars split over len(x_doms) columns, one color range
+                     trim=False, values=False, value_fmt=".2f", ascending=False) -> tuple:
+    """Add df sorted high→low (``ascending``: low→high) as horizontal bars split over
+    len(x_doms) columns, one color range
     (vmin→vmax). xlim fixes the x range (default: data range incl. 0, padded).
     trim: each column only spans its own values (and 0); column widths are proportional to their
     spans, so one unit has the same length in every column and no space is left empty.
     guides: thin dotted grey line from each country name to its bar.
     values: print each value just outside its bar end (room is reserved so text never clips).
-    Returns (rank-range title of each column, x domains used)."""
-    d = df.sort_values(value_col, ascending=False).reset_index(drop=True)
+    Returns (rank-range title of each column, x domains used); rank 1 is the highest value
+    in either order."""
+    d = df.sort_values(value_col, ascending=ascending).reset_index(drop=True)
     ncols = len(x_doms)
     k = math.ceil(len(d) / ncols)
     parts = [d.iloc[i * k:(i + 1) * k] for i in range(ncols)]
@@ -198,7 +202,10 @@ def _add_ranked_bars(fig, df, value_col, name_col, colorscale, vmin, vmax, *,
                                                domain=list(x_dom), anchor=f"y{sfx}"),
                            f"yaxis{sfx}": dict(axis_y, anchor=f"x{sfx}", tickmode="array",
                                                tickvals=list(part[name_col]))})
-        ranks.append(f"ranks {i * k + 1}–{i * k + len(part)}")
+        first, last = i * k + 1, i * k + len(part)          # positions, top to bottom
+        if ascending:
+            first, last = len(d) + 1 - first, len(d) + 1 - last
+        ranks.append(f"ranks {first}–{last}")
     return ranks, x_doms
 
 
@@ -223,6 +230,7 @@ def plot_world_map_bars(
     values: bool = False,
     value_fmt: str = ".2f",
     map_width: float = 0.7,
+    ascending: bool = True,
     palette: list[str] = DIVERGING_PALETTE,
     figsize: tuple[int, int | None] = (700, 1150),
     fn: str | Path | None = None,
@@ -235,7 +243,8 @@ def plot_world_map_bars(
     figsize is (width, height) in px; xlim / row_height / label_chars / guides as in plot_ranked_bars
     (with row_height the height follows the number of countries). map_width: map width as a
     fraction of the figure width (smaller → shorter figure). values: print each value next to its bar
-    (value_fmt, e.g. ".2f"); columns get extra space for the numbers.
+    (value_fmt, e.g. ".2f"); columns get extra space for the numbers. ascending: bars from the
+    most negative to the most positive value (False: high→low).
     """
     df = df.dropna(subset=[value_col])  # no bar for countries without data (grey on the map anyway)
     colorscale, vmin, vmax = _color_mapping(df[value_col], palette, vmin, vmax, vmid)
@@ -270,7 +279,7 @@ def plot_world_map_bars(
                                      y_dom=(py(bars_bot), py(bars_top)), x_doms=x_doms,
                                      label_size=label_size, tick_size=tick_size, width_px=W,
                                      xlim=xlim, guides=guides, trim=trim,
-                                     values=values, value_fmt=value_fmt)
+                                     values=values, value_fmt=value_fmt, ascending=ascending)
 
     note = dict(xref="paper", yref="paper", showarrow=False)
     fig.update_layout(
@@ -298,70 +307,6 @@ def plot_world_map_bars(
         ],
     )
 
-    if fn is not None:
-        _save(fig, fn)
-    return fig
-
-
-def plot_world_maps_grid(
-    dfs: list[pd.DataFrame],
-    specs: list[dict],
-    *,
-    value_col: str = "value",
-    code_col: str = "country_code",
-    name_col: str = "country",
-    ncols: int = 2,
-    panel_labels: str = "abcdefghij",
-    palette: list[str] = DIVERGING_PALETTE,
-    figsize: tuple[int, int] = (1200, 780),
-    fn: str | Path | None = None,
-) -> go.Figure:
-    """Grid of world maps (one per df/spec), each with its pole legend and a bold panel label.
-
-    Same color rule as plot_world_map, per map (spec vmin/vmax/vmid).
-    specs: dicts with low_label, high_label, low_desc, high_desc (e.g. CULTURAL_VALUES entries).
-    """
-    W, H = figsize
-    nrows = math.ceil(len(dfs) / ncols)
-    cw, ch = W / ncols, H / nrows
-    legend_h = 108  # px reserved under each map
-    note = dict(xref="paper", yref="paper", showarrow=False)
-    px_x = lambda px: px / W
-    px_y = lambda px: 1 - px / H  # px from the top → paper y
-
-    fig, annotations = go.Figure(), []
-    for i, (df, spec) in enumerate(zip(dfs, specs)):
-        r, c = divmod(i, ncols)
-        x0, top, bot = c * cw, r * ch, (r + 1) * ch
-        geo = "geo" if i == 0 else f"geo{i + 1}"
-        colorscale, vmin, vmax = _color_mapping(df[value_col], palette, spec.get("vmin"),
-                                                spec.get("vmax"), spec.get("vmid"))
-        y_bar, y_desc = bot - legend_h + 28, bot - legend_h + 50
-        fig.add_trace(_choropleth(
-            df, value_col, code_col, name_col, colorscale, vmin, vmax,
-            colorbar=dict(
-                orientation="h", x=px_x(x0 + cw / 2), y=px_y(y_bar), xanchor="center", yanchor="middle",
-                len=0.2 / ncols, thickness=18, outlinewidth=0, showticklabels=False,
-            ),
-        ).update(geo=geo))
-        fig.update_layout({geo: dict(GEO, domain=dict(x=[px_x(x0 + 20), px_x(x0 + cw - 5)],
-                                                       y=[px_y(bot - legend_h), px_y(top + 5)]))})
-        xl, xr = px_x(x0 + cw * 0.37), px_x(x0 + cw * 0.63)
-        annotations += [
-            dict(note, x=px_x(x0 + 2), y=px_y(top + 2), xanchor="left", yanchor="top",
-                 text=f"<b>{panel_labels[i]}</b>", font=dict(size=30)),
-            dict(note, x=xl, y=px_y(y_bar), xanchor="right", yanchor="middle",
-                 text=f"<b>{spec.get('low_label', '')}</b>", font=dict(size=22, color=LOW_COLOR)),
-            dict(note, x=xr, y=px_y(y_bar), xanchor="left", yanchor="middle",
-                 text=f"<b>{spec.get('high_label', '')}</b>", font=dict(size=22, color=HIGH_COLOR)),
-            dict(note, x=xl, y=px_y(y_desc), xanchor="right", yanchor="top", align="right",
-                 text=spec.get("low_desc", ""), font=dict(size=16)),
-            dict(note, x=xr, y=px_y(y_desc), xanchor="left", yanchor="top", align="left",
-                 text=spec.get("high_desc", ""), font=dict(size=16)),
-        ]
-
-    fig.update_layout(width=W, height=H, margin=dict(l=0, r=0, t=0, b=0),
-                      paper_bgcolor="white", font=FONT, annotations=annotations)
     if fn is not None:
         _save(fig, fn)
     return fig
@@ -429,66 +374,3 @@ def plot_ranked_bars(
     return fig
 
 
-def plot_country_heatmap(
-    table: pd.DataFrame,
-    *,
-    sort_by: str | None = None,
-    vmid: float | None = 0.0,
-    vmin: float | None = None,
-    vmax: float | None = None,
-    colorbar_title: str = "z-score",
-    ncols: int = 2,
-    palette: list[str] = DIVERGING_PALETTE,
-    figsize: tuple[int, int] = (900, 1100),
-    fn: str | Path | None = None,
-) -> go.Figure:
-    """Heatmap of a country × dimension table (index = country, columns = dimensions), rows split
-    over ncols side-by-side blocks. One color mapping for all cells (same rule as the maps);
-    missing values in grey. Rows sorted high→low by sort_by (default: first column); dimensions
-    are not averaged because their poles mean different things.
-    """
-    t = table.sort_values(sort_by or table.columns[0], ascending=False)
-    colorscale, vmin, vmax = _color_mapping(pd.Series(t.to_numpy().ravel()).dropna(), palette, vmin, vmax, vmid)
-
-    W, H = figsize
-    head, foot = 95, 62  # px for column labels / colorbar
-    k = math.ceil(len(t) / ncols)
-    label_size = int(min(20, 0.8 * (H - head - foot) / k))
-    x_doms = _bar_x_doms(ncols, _label_width(t.index.to_series(), label_size, W))
-    y_dom = [foot / H, 1 - head / H]
-
-    fig = go.Figure()
-    for j, x_dom in enumerate(x_doms):
-        part = t.iloc[j * k:(j + 1) * k]
-        sfx = "" if j == 0 else str(j + 1)
-        cell = dict(x=list(part.columns), y=list(part.index), xgap=2, ygap=1,
-                    xaxis=f"x{sfx}", yaxis=f"y{sfx}")
-        # grey base layer = "no data", data layer on top (NaN cells stay transparent)
-        fig.add_trace(go.Heatmap(z=[[1] * part.shape[1]] * len(part), **cell, hoverinfo="skip",
-                                 colorscale=[[0, MISSING_COLOR], [1, MISSING_COLOR]], showscale=False))
-        fig.add_trace(go.Heatmap(
-            z=part.to_numpy(), **cell, colorscale=colorscale, zmin=vmin, zmax=vmax,
-            hovertemplate="%{y} · %{x}: %{z:.2f}<extra></extra>", showscale=j == 0,
-            colorbar=dict(orientation="h", x=0.45, y=0, xanchor="center", yanchor="bottom",
-                          len=0.4, thickness=14, outlinewidth=0, tickfont=dict(size=14),
-                          title=dict(text=colorbar_title, side="top", font=dict(size=14))),
-        ))
-        fig.update_layout({
-            f"xaxis{sfx}": dict(domain=list(x_dom), anchor=f"y{sfx}", side="top", tickangle=-45,
-                                tickfont=dict(size=max(label_size, 14)), showgrid=False),
-            f"yaxis{sfx}": dict(domain=y_dom, anchor=f"x{sfx}", autorange="reversed",
-                                tickfont=dict(size=label_size), ticks="", showgrid=False),
-        })
-
-    sq = 14 / H  # "No data" swatch next to the colorbar
-    fig.update_layout(
-        width=W, height=H, margin=dict(l=5, r=5, t=0, b=0),
-        paper_bgcolor="white", plot_bgcolor="white", font=FONT,
-        shapes=[dict(type="rect", xref="paper", yref="paper", x0=0.7, x1=0.7 + 14 / W, y0=7 / H, y1=7 / H + sq,
-                     fillcolor=MISSING_COLOR, line=dict(color="#999", width=0.5))],
-        annotations=[dict(xref="paper", yref="paper", showarrow=False, x=0.7 + 20 / W, y=7 / H + sq / 2,
-                          xanchor="left", yanchor="middle", text="No data", font=dict(size=14))],
-    )
-    if fn is not None:
-        _save(fig, fn)
-    return fig
