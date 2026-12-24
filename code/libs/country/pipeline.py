@@ -4,7 +4,7 @@ For each way of picking one year per country and index (`MODES`):
 the standardized indices, the year-selection log, country clusters per index,
 the countries x indices table, index correlations and the similarity of the
 clusterings (ARI / NMI), plus an HTML report of it all. Run by
-code/scripts/build_country_indices.py.
+code/scripts_py/build_country_indices.py.
 """
 
 from dataclasses import dataclass, field

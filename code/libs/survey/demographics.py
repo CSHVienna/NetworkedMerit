@@ -176,7 +176,7 @@ def survey_field(df: pd.DataFrame, labels_dir: str | Path = LABELS_DIR) -> list:
     labels = json.loads(path.read_text()) if path.is_file() else {}
     if not labels:
         print(f"Warning: {path} not found, AC9 stored as answer codes; create it with "
-              "code/scripts/batch_qualtrics_codes.py AC9 and rebuild the match (--rebuild-match)")
+              "code/scripts_py/batch_qualtrics_codes.py AC9 and rebuild the match (--rebuild-match)")
     out = []
     for code, other in zip(df[FIELD_COL], df[FIELD_OTHER_COL]):
         if not _answered(code):

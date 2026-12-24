@@ -18,7 +18,7 @@ from libs.utils import paths
 pytestmark = [pytest.mark.regression,
               pytest.mark.skipif(not HAVE_PDFTOPPM, reason="needs pdftoppm (poppler)")]
 
-SCRIPTS = paths.CODE_DIR / "scripts"
+SCRIPTS = paths.CODE_DIR / "scripts_py"
 # Reference files (paths relative to the root) that the code is known not to
 # reproduce exactly; empty since the full rerun of 2026-11-11.
 KNOWN_DIFFERENCES: set[str] = set()

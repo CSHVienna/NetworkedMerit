@@ -1,6 +1,6 @@
 """Find the respondents in OpenAlex and build their anonymized network files.
 
-Used by code/scripts/batch_openalex_data_extraction.py.
+Used by code/scripts_py/batch_openalex_data_extraction.py.
 """
 
 import os

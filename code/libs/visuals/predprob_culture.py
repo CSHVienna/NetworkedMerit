@@ -9,7 +9,7 @@ each line and non-significant lines are faded. Line IDs (R1+, G2-, A1++, ...,
 culture-colored strip under each x-axis and the respondent mean -/+ 1 SD in
 one of `X_REFERENCE_STYLES`.
 
-`plot_figure3` returns the figure; `code/scripts/plot_AME_culture.py` saves it.
+`plot_figure3` returns the figure; `code/scripts_py/plot_AME_culture.py` saves it.
 """
 
 from __future__ import annotations
