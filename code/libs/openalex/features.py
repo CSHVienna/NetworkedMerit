@@ -1,7 +1,7 @@
 """Features of a respondent's anonymized OpenAlex network (ego, co-authors,
 affiliations, publications), read from its zip file of CSVs.
 
-Used by code/scripts/batch_features_generator.py.
+Used by code/scripts_py/batch_features_generator.py.
 """
 
 import numpy as np

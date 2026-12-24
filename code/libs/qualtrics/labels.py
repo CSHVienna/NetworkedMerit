@@ -1,6 +1,6 @@
 """Answer-code labels of survey questions, from the Qualtrics API.
 
-Used by `code/scripts/batch_qualtrics_codes.py`, which writes them as the
+Used by `code/scripts_py/batch_qualtrics_codes.py`, which writes them as the
 <tag>.json / <tag>_items.json files that `libs.survey.descriptives` reads.
 """
 

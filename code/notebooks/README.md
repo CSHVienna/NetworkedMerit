@@ -2,7 +2,7 @@
 
 Read-only: they load results with `code/libs/`, display them and print the
 numbers quoted in the paper. They write no files; the figures and tables are
-saved by the scripts in `code/scripts/` (see the top-level README).
+saved by the scripts in `code/scripts_py/` (see the top-level README).
 
 | Notebook | Content |
 |---|---|

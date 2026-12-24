@@ -215,14 +215,9 @@ _dev
 runs.txt
 
 # Project-specific: data and results
-# The data are shared on Zenodo, not in git (see "Data" in README.md). Git keeps
-# only data/README.md and results/README.md.
-# data/: ignored entirely except its top-level README
 data/*
-!data/README.md
-# results/: ignored entirely except its top-level README
+# results/: ignored entirely (can be found in Zenodo)
 results/*
-!results/README.md
 
 # Anything whose name starts with "_" (e.g. _backups/, _dev/, _old.pdf) is
 # private scratch and never shared, anywhere in the repository. Python package
@@ -231,11 +226,12 @@ _*
 !__init__.py
 
 # Project-spectific: log files
-code/scripts/logs/*
-!code/scripts/logs/.gitkeep
+code/scripts_py/logs/*
+!code/scripts_py/logs/.gitkeep
 
 # Project-spectific: sensitive info
 config.conf
 requirements-lock.txt
 data
 results
+myruns.md

@@ -13,7 +13,7 @@ Two aggregated inputs (no individual responses are needed):
 * **Targeted distributions** (`TARGETED_CACHE`): value counts of
   ``inferred_gender``, ``country`` and ``inferred_race`` over every targeted
   corresponding author, built from the email-metadata tarball by
-  `build_targeted_cache` (`code/scripts/build_targeted_cache.py`, run once before run_all.sh).
+  `build_targeted_cache` (`code/scripts_py/build_targeted_cache.py`, run once before run_all.sh).
 
 Survey answers and targeted values live in different category spaces;
 `harmonize_targeted` maps targeted values onto the survey labels

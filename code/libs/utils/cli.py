@@ -1,4 +1,4 @@
-"""Command-line helpers shared by the scripts in code/scripts/.
+"""Command-line helpers shared by the scripts in code/scripts_py/.
 
 Every script reads and writes the paths given as arguments; the defaults come
 from `libs.utils.paths` and follow the data/ results/ plots/ layout.

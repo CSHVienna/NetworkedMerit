@@ -8,11 +8,11 @@ Layout::
 
     data/       raw inputs (survey labels, survey exports, external country indices)
     results/    tables, by where they come from:
-                  pre/    given to us (model estimates, aggregated survey tables);
-                          read by the scripts, never written
-                  post/   written by code/scripts/run_all.sh; safe to delete and rebuild
-                  _*      never shared (_backups/)
-    plots/      figures for the paper and the SI (all written by run_all.sh)
+                  pre/    model estimates and aggregated survey tables (from code/scripts_r/);
+                          read by the Python scripts, never written
+                  post/   written by code/scripts_py/run_all.sh, except the R-only outputs
+                          (see results/README.md)
+    plots/      figures for the paper and the SI (written by run_all.sh, except plots/robustness/)
 """
 
 from pathlib import Path

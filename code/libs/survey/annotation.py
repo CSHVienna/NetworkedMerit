@@ -1,6 +1,6 @@
 """Hand-check of the survey <-> email-metadata name matches (sample drawing).
 
-The interactive labelling lives in code/scripts/annotate_name_matches.py.
+The interactive labelling lives in code/scripts_py/annotate_name_matches.py.
 """
 
 from pathlib import Path
