@@ -1,4 +1,4 @@
-# PerceptionNetworkFairness
+# NetworkedMerit
 Perception of Network Fairness in Academic Hiring
 
 ## Setup
@@ -14,8 +14,12 @@ The R models (`code/scripts_r/`) need R with the packages listed in
 ## Data
 
 `data/` and `results/` are not in this repository. They are archived on Zenodo:
-[10.5281/zenodo.25560399](https://doi.org/10.5281/zenodo.25560399).
-Download them and unzip them at the repository root (`unzip PerceptionNetworkFairness_data.zip -d .`),
+[10.5281/zenodo.25560399](https://zenodo.org/records/25560399?preview=1&token=eyJhbGciOiJIUzUxMiIsImlhdCI6MTc5ODEyMzcwOSwiZXhwIjoxODMwMjExMTk5fQ.eyJpZCI6Ijc3OTVmM2JlLWEwNTUtNGU1MS1hYzdhLTYyZWFiNjJlM2MwZCIsImRhdGEiOnt9LCJyYW5kb20iOiIzNWY1NDg2M2U3MjMzZDUzMGMyOWE2MWM1YjVmMjY1MyJ9.1M-4cwNGBqd5rGPjTEh3uSfLt1pQAGl0NLrjSbiEy4IwExIZPGNr16Wg7-b9_42gGBGKivEtyNpRtHjwHIfydw).
+Download them and untar them at the repository root:
+```
+tar -xzf data-public.tar.gz
+tar -xzf results-public.tar.gz
+```
 so that `data/` and `results/` sit next to `code/`. Survey responses and the email list of
 invited authors are not shared (participant privacy); the aggregated tables are.
 
